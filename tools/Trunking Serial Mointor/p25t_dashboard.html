@@ -10,6 +10,7 @@
 :root{color-scheme:dark;--bg:#0b1118;--panel:#121c27;--line:#2a3b4c;--text:#edf5fb;--muted:#9fb2c3;--cyan:#55d6e8;--green:#68e0a5;--amber:#ffd166;--red:#ff7b86}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.4 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}main{max-width:1500px;margin:auto;padding:16px}header{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:12px}h1{font-size:22px;margin:0 0 3px;letter-spacing:.02em}.subtitle,.meta{color:var(--muted)}.badge{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:6px 11px;font-weight:700;white-space:nowrap}.badge.live{color:var(--green);border-color:var(--green)}.badge.demo{color:var(--amber);border-color:var(--amber)}.badge.disconnected{color:var(--red);border-color:var(--red)}#notice{margin:12px 0 0;padding:9px 12px;border-left:4px solid var(--amber);background:#2a2518;color:#ffe6a3}#error{margin:10px 0 0;color:var(--red)}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px;margin-top:12px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;min-width:0}.panel h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);margin:0 0 9px}.state{font-size:25px;font-weight:750;color:var(--cyan);margin:0}.readout{font-size:22px;font-weight:700;margin:0;overflow-wrap:anywhere}.ids{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.ids div{min-width:0}dt{color:var(--muted);font-size:12px}dd{margin:2px 0 0;font-variant-numeric:tabular-nums;font-weight:650;overflow-wrap:anywhere}.wide{grid-column:span 2}.counters{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:9px}.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:10px;margin-top:10px}.chart{margin:0}.chart svg{display:block;width:100%;height:auto;background:#0d151e;border-radius:5px}.chart .gridline{stroke:#263746;stroke-width:1}.chart .axis{fill:var(--muted);font-size:11px}.chart .line{fill:none;stroke:var(--cyan);stroke-width:2;vector-effect:non-scaling-stroke}.chart.health .line{stroke:var(--green)}.chart .empty{fill:var(--muted);font-size:13px}.chart figcaption{color:var(--muted);font-size:12px;margin-top:5px}ol{list-style:none;padding:0;margin:0;max-height:310px;overflow:auto}li{display:grid;grid-template-columns:105px 1fr;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}time{color:var(--muted);font-variant-numeric:tabular-nums}.footer{margin-top:12px;color:var(--muted);font-size:12px}[hidden]{display:none!important}@media(max-width:600px){main{padding:10px}header{display:block}.badge{margin-top:10px}.wide{grid-column:span 1}.charts{grid-template-columns:1fr}li{grid-template-columns:90px 1fr}}@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
 .traffic-panel{margin-top:10px}.traffic-fields{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.table-wrap{overflow-x:auto;max-width:100%}table{width:100%;border-collapse:collapse;min-width:900px}caption{text-align:left;color:var(--muted);margin-bottom:7px}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}th{color:var(--muted);font-size:12px}td{font-variant-numeric:tabular-nums}tr.active td{color:var(--cyan)}[data-help]{position:relative;cursor:help}[data-help]:focus{outline:2px solid var(--cyan);outline-offset:2px}.help-tooltip{position:fixed;z-index:20;max-width:320px;padding:8px 10px;border:1px solid var(--cyan);border-radius:6px;background:#0b1118;color:var(--text);box-shadow:0 4px 16px #0008;pointer-events:none}.help-tooltip[hidden]{display:none}.raw-panel{margin-top:10px}.raw-panel summary{cursor:pointer;font-weight:700;color:var(--cyan)}.raw-panel .table-wrap{margin-top:9px}.raw-panel table{min-width:680px}.site-panel{margin-top:10px}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.bench-panel{margin-top:10px}.bench-warning{padding:8px 10px;border-left:4px solid var(--amber);background:#2a2518;color:#ffe6a3}.bench-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}.bench-controls button,.bench-controls a,.bench-controls select,.bench-controls input{font:inherit}.bench-controls button,.bench-controls a{display:inline-block;border:1px solid var(--cyan);border-radius:5px;background:#17303d;color:var(--text);padding:7px 10px;cursor:pointer;text-decoration:none}.bench-controls button:disabled,.bench-controls a[aria-disabled="true"]{opacity:.5;cursor:not-allowed}.bench-controls label{color:var(--muted)}.bench-summary{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}.bench-result{margin-top:10px;padding:9px 10px;border:1px solid var(--line);border-radius:5px;white-space:pre-wrap}.bench-result.pass{border-color:var(--green);color:var(--green)}.bench-result.fail{border-color:var(--red);color:var(--red)}@media(max-width:600px){main{padding:10px}.traffic-fields{grid-template-columns:repeat(2,minmax(0,1fr))}th,td{padding:6px}}
+.capture-panel{margin-top:10px}.capture-panel input,.capture-panel select{font:inherit;max-width:100%}.capture-panel pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto}.capture-verdict{font-size:22px;font-weight:750}.capture-verdict.better{color:var(--green)}.capture-verdict.worse{color:var(--red)}.capture-verdict.inconclusive{color:var(--amber)}.capture-table{min-width:1050px}.capture-limitations{color:var(--muted)}
 </style>
 </head>
 <body data-mode="disconnected">
@@ -39,6 +40,28 @@
 <div><dt>Encrypted</dt><dd id="traffic-enc">Unknown</dd></div>
 </dl>
 </section>
+<section class="panel traffic-panel" aria-labelledby="talkgroup-title">
+<h2 id="talkgroup-title">Talkgroup debug</h2>
+<div class="bench-controls" aria-label="Talkgroup watch controls">
+<label for="watch-tg">Watch TG (optional)</label>
+<input id="watch-tg" name="watch_tg" type="number" min="0" step="1" inputmode="numeric" placeholder="Any TG" aria-describedby="watch-tg-help">
+<span id="watch-tg-help" class="meta">Blank or 0 watches any talkgroup.</span>
+</div>
+<p id="talkgroup-status" class="state" role="status" aria-live="polite">ALL CLEAR</p>
+<dl class="ids traffic-fields">
+<div><dt>Current TG ID</dt><dd id="talkgroup-tg">Unknown</dd></div><div><dt>Call type</dt><dd id="talkgroup-type">None</dd></div>
+<div><dt>Source</dt><dd id="talkgroup-source">Unknown</dd></div><div><dt>Destination</dt><dd id="talkgroup-destination">Unknown</dd></div>
+<div><dt>Encryption</dt><dd id="talkgroup-encryption">Unknown</dd></div><div><dt>Voice frequency</dt><dd id="talkgroup-voice">Unknown</dd></div>
+<div><dt>Site</dt><dd id="talkgroup-site">Unknown</dd></div>
+</dl>
+</section>
+<details class="panel raw-panel" aria-labelledby="trunking-metadata-title">
+<summary id="trunking-metadata-title">Trunking metadata</summary>
+<p class="meta">Existing p25_trunk fields with expanded labels. Unknown means the field was not reported.</p>
+<div class="table-wrap" role="region" aria-label="Trunking metadata fields" tabindex="0">
+<table id="trunkingMetadata"><caption class="sr-only">Existing raw trunking, affiliation, and denial fields.</caption><thead><tr><th scope="col">Field</th><th scope="col">Raw key</th><th scope="col">Value</th></tr></thead><tbody></tbody></table>
+</div>
+</details>
 <section class="panel bench-panel" aria-labelledby="bench-title">
 <h2 id="bench-title">Roam Bench</h2>
 <p class="bench-warning"><strong>HOST MODEL / SYNTHETIC</strong> — scenario results are not live radio validation and do not validate RF roaming.</p>
@@ -73,6 +96,32 @@
 <button id="bench-run" type="button">Run scenario</button>
 </div>
 <div id="bench-result" class="bench-result" role="status" aria-live="polite">No scenario run. HOST MODEL / SYNTHETIC only.</div>
+</section>
+<section class="panel capture-panel" aria-labelledby="captures-title">
+<h2 id="captures-title">Saved Firmware Captures</h2>
+<p class="meta">SQLite saves each stopped session. Compare only the same site and the same live/demo mode; a capture with site or firmware changes must be split first.</p>
+<p id="capture-notice" class="bench-warning" hidden>Open the dashboard through the local HTTP server to use saved captures. Direct-file demo data is never a live baseline.</p>
+<div class="bench-controls" aria-label="Capture metadata controls">
+<label for="capture-label">Label</label><input id="capture-label" name="label" type="text" placeholder="Firmware A at 002-16">
+<label for="capture-site">Site ID</label><input id="capture-site" name="site_id" type="text" placeholder="002-16">
+<label for="capture-notes">Notes</label><input id="capture-notes" name="notes" type="text" placeholder="Optional notes">
+<button id="capture-start" type="button">Start saved capture</button>
+<button id="capture-stop" type="button">Stop saved capture</button>
+<button id="capture-refresh" type="button">Refresh saved list</button>
+</div>
+<div class="bench-controls" aria-label="Firmware comparison controls">
+<label for="capture-baseline">Baseline</label><select id="capture-baseline"></select>
+<label for="capture-current">Current</label><select id="capture-current"></select>
+<button id="capture-compare" type="button">Compare selected</button>
+<a id="capture-detail-csv" href="#" download>Saved detail CSV</a>
+</div>
+<p id="capture-status" role="status" aria-live="polite">No saved captures loaded</p>
+<div class="table-wrap" role="region" aria-label="Saved capture list" tabindex="0">
+<table id="captureList" class="capture-table"><caption class="sr-only">Persistent live and demo capture sessions, newest first.</caption><thead><tr><th scope="col">ID</th><th scope="col">Label</th><th scope="col">Mode</th><th scope="col">Site</th><th scope="col">Firmware</th><th scope="col">Samples</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead><tbody><tr><td colspan="8">No saved captures</td></tr></tbody></table>
+</div>
+<pre id="capture-detail" class="bench-result">Select Detail to inspect saved metadata.</pre>
+<div id="capture-comparison" class="bench-result" role="status" aria-live="polite">Select a baseline and current capture, then compare.</div>
+<p class="capture-limitations">Counter comparisons do not assess subjective decoded audio quality. PCM audio capture is required for that assessment. External SDRTrunk reference counts are unavailable and are not fabricated.</p>
 </section>
 <section class="panel traffic-panel" aria-labelledby="traffic-history-title">
 <h2 id="traffic-history-title">Talkgroup history</h2>
@@ -113,7 +162,19 @@ const p25Fields=["state","on","cc","cc_hz","voice_hz","rfss","site","wacn","sysi
 const siteFields=["rfss","site","wacn","sysid","nac","cc","cc_hz"];
 const siteUnknown={rfss:[255],site:[255],wacn:[0xFFFFFF,0xFFFFFFFF],sysid:[0xFFFF],nac:[0xFFF],cc:[255],cc_hz:[0]};
 const rawLabels={state:"Follower state",on:"Follower active",cc:"Control-channel number",cc_hz:"Control-channel frequency (Hz)",voice_hz:"Voice frequency (Hz)",rfss:"RFSS",site:"Site",wacn:"WACN",sysid:"System ID",nac:"NAC",blocks:"Control-channel blocks",crc_fail:"Blocks with failed CRC",crc_taken:"Blocks taken with bad CRC",cc_lost:"Control-channel losses",hunts:"System hunts",fallback:"Fallback active",wrong_sys:"Wrong-system detections",retunes:"Receiver retunes requested",untuned:"Retunes to unusable frequencies",skips:"Units or calls skipped",tg:"Talkgroup",src:"Source unit",dst:"Destination",unit_call:"Unit call",enc:"Encrypted",rssi_dbm:"Core RSSI (dBm)"};
+const trunkingMetadata=[
+ ["refused","Last refused-grant reason"],["refused_tg","Refused talkgroup"],["wrong_call","Wrong-call detections"],
+ ["grants","Voice grants received"],["follows","Grants followed"],["enc_skip","Encrypted grants skipped"],
+ ["mfr","Multi-block frame receptions (MFR)"],["mbt","Multi-block trunking PDUs (MBT)"],["mbt_op","Last multi-block trunking opcode"],["pdu_other","Other multi-block PDU bodies"],
+ ["reg","Registration and affiliation state"],["req","Voice request state"],["aff_tg","Affiliated talkgroup"],
+ ["deny_svc","Last denied request opcode"],["deny_reason","Last denial reason"],["reg_tx","Registration transmissions"],["reg_ok","Registration responses received"],
+ ["aff_tx","Affiliation transmissions"],["aff_ok","Affiliation responses received"],["req_tx","Voice request transmissions"],["req_grant","Voice requests granted"],
+ ["denials","Denials sent"],["queued","Voice requests queued"],["timeouts","Request timeouts"],["send_fail","Transmission failures"],["inb_busy","Inbound-busy suppressions"]
+];
+trunkingMetadata.forEach(item=>{rawLabels[item[0]]=item[1];});
+const demoMetadata={refused:0,refused_tg:0,wrong_call:0,grants:12,follows:10,enc_skip:0,mfr:4,mbt:2,mbt_op:0,pdu_other:0,reg:4,req:0,aff_tg:200,deny_svc:255,deny_reason:0,reg_tx:1,reg_ok:1,aff_tx:1,aff_ok:1,req_tx:0,req_grant:0,denials:0,queued:0,timeouts:0,send_fail:0,inb_busy:0};
 let pollTimer=null;
+let lastDashboard=null;
 function present(v){return v!==null&&v!==undefined&&v!=="";}
 function number(v){return typeof v==="number"&&Number.isFinite(v)?v:null;}
 function hex(v,digits,unknown){return !present(v)||unknown.includes(Number(v))?"Not heard":"0x"+Number(v).toString(16).toUpperCase().padStart(digits,"0");}
@@ -173,6 +234,49 @@ function formatControlEntry(entry){
 }
 function siteLabel(identity){return siteKnown(identity)?formatSiteEntry(identity)+" · "+formatControlEntry(identity):"unknown";}
 function formatEncrypted(enc){return !present(enc)?"Unknown":Number(enc)===1?"Yes":Number(enc)===0?"No":"Unknown";}
+function activeTalkgroupTarget(call){
+ if(!call||call.active===false)return null;
+ const value=Number(call.target);
+ if(!present(call.target)||!Number.isFinite(value)||value<=0)return null;
+ return call.target_type==="group"||call.target_type==="unit"?value:null;
+}
+function normalizeWatchTg(value){
+ if(value===null||value===undefined||String(value).trim()==="")return null;
+ const watched=Number(value);
+ return Number.isFinite(watched)&&Number.isInteger(watched)&&watched>0?watched:null;
+}
+function watchTalkgroup(){return normalizeWatchTg(document.getElementById("watch-tg").value);}
+function talkgroupStatus(call,watch){
+ const target=activeTalkgroupTarget(call);if(target===null)return "ALL CLEAR";
+ if(Number(call.enc)===1)return "ENCRYPTED";
+ const watched=normalizeWatchTg(watch);
+ if(call.target_type==="group"&&watched!==null)return target===watched?"WATCHED TG":"OTHER TG";
+ if(call.target_type==="unit")return "UNIT CALL";
+ return "ACTIVE TG";
+}
+function talkgroupCallType(call){
+ if(activeTalkgroupTarget(call)===null)return "None";
+ return call.target_type==="group"?"Group":call.target_type==="unit"?"Unit":"Unknown";
+}
+function formatDebugId(value){
+ if(!present(value))return "Unknown";
+ const numberValue=Number(value);if(!Number.isFinite(numberValue))return String(value);
+ return numberValue===0?"None":String(value);
+}
+function formatPanelVoice(hz){return !present(hz)?"Unknown":formatVoice(hz);}
+function formatPanelSite(site){return !present(site)?"Unknown":formatSite({site});}
+function renderTalkgroup(data){
+ const active=data.mode!=="disconnected",state=active?(data.state||{}):{},call=active?data.traffic:null,view=call&&call.active!==false?call:state;
+ const status=talkgroupStatus(call,watchTalkgroup());
+ document.getElementById("talkgroup-status").textContent=status;
+ document.getElementById("talkgroup-tg").textContent=formatDebugId(view.tg);
+ document.getElementById("talkgroup-type").textContent=talkgroupCallType(call);
+ document.getElementById("talkgroup-source").textContent=formatDebugId(view.src);
+ document.getElementById("talkgroup-destination").textContent=formatDebugId(view.dst);
+ document.getElementById("talkgroup-encryption").textContent=formatEncrypted(view.enc);
+ document.getElementById("talkgroup-voice").textContent=formatPanelVoice(view.voice_hz);
+ document.getElementById("talkgroup-site").textContent=formatPanelSite(view.site);
+}
 function formatTime(t){return present(t)&&Number.isFinite(Number(t))?new Date(Number(t)*1000).toLocaleString():"—";}
 function formatDuration(seconds){
  const n=Number(seconds);if(!present(seconds)||!Number.isFinite(n))return "Unknown";
@@ -242,6 +346,83 @@ function setupBench(){
  document.getElementById("bench-clear").addEventListener("click",()=>benchPost("clear"));
  document.getElementById("bench-run").addEventListener("click",()=>benchPost("scenario",{scenario:document.getElementById("bench-scenario").value,threshold_dbm:document.getElementById("bench-threshold").valueAsNumber,hysteresis_db:document.getElementById("bench-hysteresis").valueAsNumber}));
 }
+let savedCaptures=[];
+function captureMode(){return lastDashboard&&["live","demo"].includes(lastDashboard.mode)?lastDashboard.mode:null;}
+function captureMetadata(){return{label:document.getElementById("capture-label").value,site_id:document.getElementById("capture-site").value,notes:document.getElementById("capture-notes").value,mode:captureMode()};}
+function fillCaptureSelect(id,selected){
+ const select=document.getElementById(id),previous=selected||select.value;select.replaceChildren();
+ savedCaptures.forEach(item=>{const option=document.createElement("option");option.value=String(item.id);option.textContent="#"+item.id+" "+item.label+" · "+item.mode+" · "+(item.site_id||"unknown site");select.append(option);});
+ if([...select.options].some(option=>option.value===String(previous)))select.value=String(previous);
+}
+function renderCaptureList(){
+ const body=document.querySelector("#captureList tbody");body.replaceChildren();
+ if(!savedCaptures.length){const row=document.createElement("tr"),cell=document.createElement("td");cell.colSpan=8;cell.textContent="No saved captures";row.append(cell);body.append(row);return;}
+ savedCaptures.forEach(item=>{
+  const row=document.createElement("tr"),values=[item.id,item.label,item.mode,item.site_id||"unknown",(item.firmware_identity||"unknown")+(item.firmware_version?" / "+item.firmware_version:""),item.sample_count,item.status+(item.interrupted?" · interrupted":"")];
+  values.forEach(value=>{const cell=document.createElement("td");cell.textContent=value;row.append(cell);});
+  const actions=document.createElement("td"),detail=document.createElement("button"),csv=document.createElement("a");
+  detail.type="button";detail.textContent="Detail";detail.addEventListener("click",()=>showCaptureDetail(item.id));
+  csv.href="/api/captures/"+item.id+"/csv";csv.download="p25t-capture-"+item.id+".csv";csv.textContent="CSV";
+  actions.append(detail,csv);row.append(actions);body.append(row);
+ });
+}
+async function refreshCaptures(){
+ if(location.protocol==="file:"){document.getElementById("capture-notice").hidden=false;return;}
+ try{
+  const response=await fetch("/api/captures",{cache:"no-store"});if(!response.ok)throw new Error("HTTP "+response.status);
+  const payload=await response.json(),baseline=document.getElementById("capture-baseline").value,current=document.getElementById("capture-current").value;
+  savedCaptures=Array.isArray(payload.captures)?payload.captures:[];
+  fillCaptureSelect("capture-baseline",baseline);fillCaptureSelect("capture-current",current);
+  if(savedCaptures.length>1&&!current)document.getElementById("capture-current").selectedIndex=1;
+  renderCaptureList();document.getElementById("capture-status").textContent=savedCaptures.length+" saved captures · live and demo sessions remain separate";
+ }catch(error){document.getElementById("capture-status").textContent="Saved capture list unavailable: "+error.message;}
+}
+async function capturePost(action){
+ const status=document.getElementById("capture-status");status.textContent="Saving capture…";
+ try{
+  const response=await fetch("/api/captures/"+action,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(captureMetadata())});
+  if(!response.ok)throw new Error("HTTP "+response.status+": "+await response.text());
+  await refreshCaptures();status.textContent="Capture "+action+" completed; saved list refreshed.";
+ }catch(error){status.textContent="Capture request failed: "+error.message;}
+}
+async function showCaptureDetail(id){
+ try{
+  const response=await fetch("/api/captures/"+id,{cache:"no-store"});if(!response.ok)throw new Error("HTTP "+response.status);
+  const payload=await response.json(),capture=payload.capture,metadata=Object.assign({},capture);delete metadata.samples;
+  document.getElementById("capture-detail").textContent=JSON.stringify(metadata,null,2)+"\nSaved samples: "+capture.sample_count+" (use CSV for all samples).";
+  const csv=document.getElementById("capture-detail-csv");csv.href="/api/captures/"+id+"/csv";csv.download="p25t-capture-"+id+".csv";
+ }catch(error){document.getElementById("capture-detail").textContent="Detail unavailable: "+error.message;}
+}
+function comparisonValue(value){return value===null||value===undefined?"Missing":String(value);}
+function renderComparison(result){
+ const panel=document.getElementById("capture-comparison");panel.replaceChildren();
+ const verdict=document.createElement("p");verdict.className="capture-verdict "+result.verdict;verdict.textContent=result.verdict.toUpperCase()+" · score "+result.score+" (range -100 to +100)";panel.append(verdict);
+ const reason=document.createElement("p");reason.textContent=result.verdict_reason+" Coverage: "+Math.round(result.score_coverage*100)+"%.";panel.append(reason);
+ const formula=document.createElement("p");formula.className="meta";formula.textContent=result.score_formula;panel.append(formula);
+ const wrap=document.createElement("div"),table=document.createElement("table"),head=document.createElement("thead"),headRow=document.createElement("tr"),body=document.createElement("tbody");
+ ["Metric","Baseline","Current","Delta","Result","Reason"].forEach(text=>{const cell=document.createElement("th");cell.textContent=text;headRow.append(cell);});head.append(headRow);table.append(head);
+ result.metrics.forEach(metric=>{const row=document.createElement("tr"),values=[metric.label,comparisonValue(metric.baseline),comparisonValue(metric.current),comparisonValue(metric.delta),metric.outcome,metric.reason];values.forEach(value=>{const cell=document.createElement("td");cell.textContent=value;row.append(cell);});body.append(row);});
+ table.append(body);wrap.className="table-wrap";wrap.append(table);panel.append(wrap);
+ const limits=document.createElement("p");limits.className="capture-limitations";limits.textContent=result.limitations.join(" ");panel.append(limits);
+}
+async function compareSavedCaptures(){
+ const baseline=document.getElementById("capture-baseline").value,current=document.getElementById("capture-current").value,panel=document.getElementById("capture-comparison");
+ if(!baseline||!current){panel.textContent="Select both a baseline and a current capture.";return;}
+ panel.textContent="Comparing saved captures…";
+ try{
+  const response=await fetch("/api/captures/compare?baseline_id="+encodeURIComponent(baseline)+"&current_id="+encodeURIComponent(current),{cache:"no-store"});
+  if(!response.ok)throw new Error("HTTP "+response.status+": "+await response.text());renderComparison(await response.json());
+ }catch(error){panel.textContent="Comparison rejected or unavailable: "+error.message;}
+}
+function setupCaptures(){
+ const direct=location.protocol==="file:";document.getElementById("capture-notice").hidden=!direct;
+ ["capture-start","capture-stop","capture-refresh","capture-compare"].forEach(id=>{document.getElementById(id).disabled=direct;});
+ document.getElementById("capture-start").addEventListener("click",()=>capturePost("start"));
+ document.getElementById("capture-stop").addEventListener("click",()=>capturePost("stop"));
+ document.getElementById("capture-refresh").addEventListener("click",refreshCaptures);
+ document.getElementById("capture-compare").addEventListener("click",compareSavedCaptures);
+ refreshCaptures();
+}
 function drawGraph(id,points,health){
  const svg=document.getElementById(id),path=svg.querySelector(".line"),empty=svg.querySelector(".empty"),summary=svg.parentElement.querySelector(".summary");
  const valid=points.filter(p=>number(p.y)!==null),values=valid.map(p=>Number(p.y));
@@ -285,6 +466,14 @@ function renderRaw(data,active){
   [rawLabel(item.key),item.key,rawValue(item.value),item.section].forEach(value=>{const cell=document.createElement("td");cell.textContent=value;row.append(cell);});body.append(row);
  });
 }
+function renderTrunkingMetadata(data,active){
+ const body=document.querySelector("#trunkingMetadata tbody");body.replaceChildren();
+ const raw=active&&data.raw_data&&data.raw_data.p25_trunk?data.raw_data.p25_trunk:{};
+ trunkingMetadata.forEach(item=>{
+  const key="p25t."+item[0],value=present(raw[key])?rawValue(raw[key]):"Unknown",row=document.createElement("tr");
+  [item[1],key,value].forEach(text=>{const cell=document.createElement("td");cell.textContent=text;row.append(cell);});body.append(row);
+ });
+}
 function setupHelp(){
  const tooltip=document.getElementById("helpTooltip");
  function hide(el){if(document.activeElement!==el&&!el.matches(":hover")){tooltip.hidden=true;el.removeAttribute("aria-describedby");}}
@@ -295,6 +484,7 @@ function setupHelp(){
  });
 }
 function render(data){
+ lastDashboard=data;
  const mode=["live","demo","disconnected"].includes(data.mode)?data.mode:"disconnected",active=mode!=="disconnected",s=active?(data.state||{}):{};
  document.body.dataset.mode=mode;
  const badge=document.getElementById("connection");badge.className="badge "+mode;badge.textContent=mode==="live"?"LIVE · radio data":mode==="demo"?"DEMO · synthetic data":"DISCONNECTED";
@@ -303,6 +493,8 @@ function render(data){
  const error=document.getElementById("error");error.hidden=!(data.last_error||mode==="disconnected");error.textContent=data.last_error||(mode==="disconnected"?"No radio data; debug link is disconnected.":"");
  fields.forEach(el=>{let v=s[el.dataset.field];if(el.dataset.field==="crc_health"&&!present(v)&&present(s.blocks)&&present(s.crc_fail)&&Number(s.blocks)>0)v=100*(Number(s.blocks)-Number(s.crc_fail))/Number(s.blocks);el.textContent=formatField(el,v,s);});
   renderTraffic(active?data.traffic:null);
+  renderTalkgroup(data);
+  renderTrunkingMetadata(data,active);
   renderBench(active?data.roam_bench:null,mode);
   document.getElementById("updated").textContent=active&&present(data.updated)?new Date(data.updated*1000).toLocaleString():"—";
 
@@ -322,7 +514,7 @@ function demoStream(){
   const blocks=100+Math.floor(tick/2),failed=Math.floor(tick/17),taken=Math.floor(tick/23);
   return{state,on:1,cc:0,cc_hz:851033125,voice_hz:state===3?voiceHz:0,rfss:2,site:tick<12?4:5,wacn:0xABCDE,sysid:0x2A5,nac:0x293,tg:unitCall?0:200+callIndex%3,src:1000+callIndex,dst:unitCall?7000000+callIndex:0,unit_call:unitCall,enc:callIndex%3===2?1:0,rssi_dbm:-72-(tick%7),blocks,crc_fail:failed,crc_taken:taken,crc_health:100*(blocks-failed)/blocks,cc_lost:Math.floor(tick/13),hunts:Math.floor(tick/11),fallback:tick%31===0?1:0,wrong_sys:0,retunes:Math.floor(tick/19),untuned:0,skips:Math.floor(tick/29)};
  }
- function rawViews(s){const p25={},core={rssi_dbm:String(s.rssi_dbm)};p25Fields.forEach(key=>{p25["p25t."+key]=String(s[key]);});return{p25_trunk:p25,core};}
+ function rawViews(s){const p25={},core={rssi_dbm:String(s.rssi_dbm)};p25Fields.forEach(key=>{p25["p25t."+key]=String(s[key]);});trunkingMetadata.forEach(item=>{const key=item[0];p25["p25t."+key]=String(demoMetadata[key]);});return{p25_trunk:p25,core};}
  function finishTraffic(now){if(!traffic)return;traffic.active=false;traffic.end=now;traffic.duration=Math.max(0,now-traffic.start);traffic=null;trafficIdentity=null;}
  function updateTraffic(s,now){
   if(s.state!==3){finishTraffic(now);return;}
@@ -342,8 +534,11 @@ function demoStream(){
  update();setInterval(update,1000);
 }
 async function pollBridge(){let delay=1000;try{const response=await fetch("/api/state",{cache:"no-store"});if(!response.ok)throw new Error("HTTP "+response.status);const data=await response.json();render(data);delay=Math.max(250,Number(data.interval||1)*1000);}catch(e){render({mode:"disconnected",last_error:"Dashboard bridge unavailable: "+e.message});}pollTimer=setTimeout(pollBridge,delay);}
+function setupTalkgroup(){document.getElementById("watch-tg").addEventListener("input",()=>{if(lastDashboard)renderTalkgroup(lastDashboard);});}
+setupTalkgroup();
 setupHelp();
 setupBench();
+setupCaptures();
 if(location.protocol==="file:")demoStream();else pollBridge();
 </script>
 </body>

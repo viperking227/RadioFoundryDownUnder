@@ -16,11 +16,22 @@ from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from p25t_capture_store import (
+    BASE_COUNTER_KEYS, CaptureStore, CaptureComparisonError, P2_COUNTER_KEYS,
+    P25V_COUNTER_KEYS, analyse_capture, canonical_site_id, compare_captures,
+    firmware_identity, firmware_version,
+)
+
 HTML_PATH = Path(__file__).with_name("p25t_dashboard.html")
 P25_KEYS = (
     "state", "on", "cc", "cc_hz", "voice_hz", "rfss", "site", "wacn", "sysid", "nac",
     "blocks", "crc_fail", "crc_taken", "cc_lost", "hunts", "fallback", "wrong_sys",
     "retunes", "untuned", "skips", "tg", "src", "dst", "unit_call", "enc",
+    "voice_lost", "unverified", "tdma_rx", "slot", "p2_why",
+) + P2_COUNTER_KEYS
+CAPTURE_P25_KEYS = tuple(dict.fromkeys(P25_KEYS + BASE_COUNTER_KEYS))
+P25V_KEYS = P25V_COUNTER_KEYS + (
+    "p25v.built", "p25v.queue_max", "p25v.peak", "p25v.underrun_at",
 )
 COUNTER_KEYS = (
     "blocks", "crc_fail", "crc_taken", "cc_lost", "hunts", "fallback", "wrong_sys",
@@ -47,13 +58,17 @@ def as_int(value):
 
 
 def empty_state():
-    state = {key: None for key in P25_KEYS}
+    state = {key: None for key in P25_KEYS + P25V_KEYS}
     state.update(rssi_dbm=None, crc_health=None)
     return state
 
 
-def normalize_views(p25, core):
+def normalize_views(p25, core, voice=None):
     state = {key: as_int(p25.get("p25t." + key)) for key in P25_KEYS}
+    for source in (p25, voice or {}):
+        for key, value in source.items():
+            if key.startswith("p25v."):
+                state[key] = as_int(value)
     state["rssi_dbm"] = as_int(core.get("rssi_dbm"))
     state["crc_health"] = None
     blocks, failed = state["blocks"], state["crc_fail"]
@@ -165,12 +180,12 @@ ROAM_HYSTERESIS_DB = 6
 ROAM_WEAK_PERSISTENCE_S = 2.0
 ROAM_FRESHNESS_S = 0.5
 ROAM_SYNTHETIC_LABEL = "HOST MODEL / SYNTHETIC - not live radio validation"
-CAPTURE_FIELDS = ("timestamp",) + P25_KEYS + ("rssi_dbm", "crc_health")
+CAPTURE_FIELDS = ("timestamp",) + CAPTURE_P25_KEYS + P25V_KEYS + ("rssi_dbm", "crc_health")
 
 
 def capture_sample(state, now):
     sample = {"t": now, "timestamp": now}
-    sample.update({key: state.get(key) for key in P25_KEYS})
+    sample.update({key: state.get(key) for key in CAPTURE_P25_KEYS + P25V_KEYS})
     sample.update(rssi_dbm=state.get("rssi_dbm"), crc_health=state.get("crc_health"))
     return sample
 
@@ -557,11 +572,14 @@ class RoamScenarioRunner:
 
 
 class RoamCapture:
-    def __init__(self, limit=ROAM_CAPTURE_LIMIT):
+    def __init__(self, limit=ROAM_CAPTURE_LIMIT, store=None):
         if limit <= 0:
             raise ValueError("capture limit must be positive")
         self.limit = limit
         self.samples = deque(maxlen=limit)
+        self.store = store
+        self.capture_id = None
+        self.metadata = {}
         self.active = False
         self.paused = False
         self.started_at = None
@@ -571,14 +589,41 @@ class RoamCapture:
         self._site_identity = None
         self.site_changes = 0
 
-    def start(self, now):
-        if not self.active:
-            self.active = True
-            self.paused = False
-            self._active_since = now
-            if self.started_at is None:
-                self.started_at = now
-            self.stopped_at = None
+    def _reset_session(self):
+        self.samples.clear()
+        self.started_at = None
+        self.stopped_at = None
+        self._active_since = None
+        self._elapsed = 0.0
+        self._site_identity = None
+        self.site_changes = 0
+        self.capture_id = None
+        self.metadata = {}
+
+    def start(self, now, metadata=None):
+        if self.active:
+            return
+        if metadata:
+            self.metadata.update(metadata)
+        new_session = self.store is not None and (self.capture_id is None or self.stopped_at is not None)
+        if new_session:
+            self._reset_session()
+            if metadata:
+                self.metadata.update(metadata)
+            self.started_at = now
+            self.capture_id = self.store.create_capture(self.metadata, now)
+        self.active = True
+        self.paused = False
+        self._active_since = now
+        if self.started_at is None:
+            self.started_at = now
+        self.stopped_at = None
+        if self.store is not None and self.capture_id is not None:
+            self.store.update_capture(
+                self.capture_id, now, status="capturing", started_at=self.started_at,
+                ended_at=None, duration=self.duration(now), site_identity=self._site_identity or {},
+                site_id=self.metadata.get("site_id"), site_changes=self.site_changes,
+            )
 
     def pause(self, now):
         if self.active:
@@ -586,6 +631,10 @@ class RoamCapture:
             self.active = False
             self.paused = True
             self._active_since = None
+            if self.store is not None and self.capture_id is not None:
+                self.store.update_capture(
+                    self.capture_id, now, status="paused", duration=self.duration(now),
+                )
 
     def resume(self, now):
         if not self.active:
@@ -599,21 +648,33 @@ class RoamCapture:
             self.paused = False
             self._active_since = None
             self.stopped_at = now
+            if self.store is not None and self.capture_id is not None:
+                self.store.update_capture(
+                    self.capture_id, now, status="stopped", ended_at=now,
+                    duration=self.duration(now), site_identity=self._site_identity or {},
+                    site_id=self.metadata.get("site_id"), site_changes=self.site_changes,
+                )
 
-    def clear(self):
-        self.samples.clear()
-        self.active = False
-        self.paused = False
-        self.started_at = None
-        self.stopped_at = None
-        self._active_since = None
-        self._elapsed = 0.0
-        self._site_identity = None
-        self.site_changes = 0
+    def clear(self, now=None):
+        if self.store is not None and self.capture_id is not None and (self.active or self.paused):
+            self.stop(now if now is not None else (self.started_at or 0.0))
+        self._reset_session()
 
-    def append(self, state, now):
+    def _update_firmware(self, version):
+        if not version:
+            return
+        old_firmware = dict(self.metadata.get("firmware") or {})
+        merged = dict(old_firmware)
+        merged.update(version)
+        self.metadata["firmware"] = merged
+        self.metadata["firmware_identity"] = firmware_identity(merged)
+        self.metadata["firmware_version"] = firmware_version(merged) or self.metadata.get("firmware_version")
+
+    def append(self, state, now, version=None):
         if not self.active:
             return
+        if version:
+            self._update_firmware(version)
         sample = capture_sample(state, now)
         self.samples.append(sample)
         identity = site_identity(sample, self._site_identity)
@@ -621,6 +682,20 @@ class RoamCapture:
             if self._site_identity is not None and site_known(self._site_identity) and identity != self._site_identity:
                 self.site_changes += 1
             self._site_identity = identity
+            self.metadata["site_id"] = canonical_site_id(identity) or self.metadata.get("site_id")
+        if self.store is not None and self.capture_id is not None:
+            changes = {
+                "site_identity": self._site_identity or {},
+                "site_changes": self.site_changes,
+                "site_id": self.metadata.get("site_id"),
+            }
+            if version:
+                changes["firmware"] = self.metadata.get("firmware") or version
+                changes["firmware_identity"] = self.metadata.get("firmware_identity")
+                changes["firmware_version"] = self.metadata.get("firmware_version")
+            self.store.append_sample(
+                self.capture_id, sample, now, duration=self.duration(now), **changes
+            )
 
     def duration(self, now):
         elapsed = self._elapsed
@@ -636,9 +711,11 @@ class RoamCapture:
             "site_change_count": self.site_changes,
             "min_rssi_dbm": min(values) if values else None,
             "max_rssi_dbm": max(values) if values else None,
+            "average_rssi_dbm": sum(values) / len(values) if values else None,
         }
 
     def snapshot(self, now, mode):
+        persisted_count = self.store.get_capture(self.capture_id, include_samples=False)["sample_count"] if self.store is not None and self.capture_id is not None else len(self.samples)
         return {
             "mode": mode,
             "active": self.active,
@@ -646,6 +723,13 @@ class RoamCapture:
             "status": "capturing" if self.active else "paused" if self.paused else "stopped",
             "count": len(self.samples),
             "sample_count": len(self.samples),
+            "persisted_sample_count": persisted_count,
+            "capture_id": self.capture_id,
+            "label": self.metadata.get("label"),
+            "site_id": self.metadata.get("site_id"),
+            "firmware_identity": self.metadata.get("firmware_identity"),
+            "firmware_version": self.metadata.get("firmware_version"),
+            "notes": self.metadata.get("notes", ""),
             "limit": self.limit,
             "started_at": self.started_at,
             "stopped_at": self.stopped_at,
@@ -661,15 +745,19 @@ class RoamCapture:
 class DashboardModel:
     def __init__(self, port=None, interval=1.0, history_limit=120, event_limit=80,
                  clock=time.time, traffic_history_limit=100, site_history_limit=100,
-                 roam_capture_limit=ROAM_CAPTURE_LIMIT):
+                 roam_capture_limit=ROAM_CAPTURE_LIMIT, capture_db_path=None,
+                 capture_store=None):
         self.port = port
         self.interval = interval
         self.clock = clock
+        self._owns_capture_store = capture_store is None
+        self.capture_store = capture_store or CaptureStore(capture_db_path or ":memory:")
+        self.capture_store.recover_interrupted(self.clock())
         self._history = deque(maxlen=history_limit)
         self._events = deque(maxlen=event_limit)
         self._captures = {
-            "live": RoamCapture(roam_capture_limit),
-            "demo": RoamCapture(roam_capture_limit),
+            "live": RoamCapture(roam_capture_limit, store=self.capture_store),
+            "demo": RoamCapture(roam_capture_limit, store=self.capture_store),
         }
         self._capture_requested = {"live": False, "demo": False}
         self._bench_results = {"live": None, "demo": None}
@@ -693,6 +781,16 @@ class DashboardModel:
         self._updated = None
         self._last_error = None
         self._version = {}
+
+    def close(self):
+        if self._owns_capture_store:
+            self.capture_store.close()
+
+    def __del__(self):
+        try:
+            self.close()
+        except Exception:
+            pass
 
     def _finish_traffic(self, now):
         if self._active_call is None:
@@ -795,35 +893,78 @@ class DashboardModel:
         with self._lock:
             return self._bench_snapshot_locked(mode)
 
-    def start_capture(self, mode=None, now=None):
+    def start_capture(self, mode=None, now=None, metadata=None, **kwargs):
         now = self.clock() if now is None else now
+        metadata = dict(metadata or kwargs or {})
         with self._lock:
             if self._mode == "disconnected":
                 raise ValueError("capture requires live or demo data")
             selected = self._bench_mode(mode)
+            identity = site_identity(self._current, self._site_identity)
+            supplied_site = metadata.get("site_id")
+            firmware = dict(self._version)
+            firmware.update(metadata.get("firmware") or {})
+            capture_metadata = dict(metadata)
+            capture_metadata.update({
+                "label": capture_metadata.get("label") or "%s capture" % selected,
+                "site_id": supplied_site or canonical_site_id(identity),
+                "requested_site_id": capture_metadata.get("requested_site_id", supplied_site),
+                "notes": capture_metadata.get("notes", ""),
+                "mode": selected,
+                "firmware": firmware,
+                "firmware_identity": capture_metadata.get("firmware_identity") or firmware_identity(firmware),
+                "firmware_version": capture_metadata.get("firmware_version") or firmware_version(firmware),
+            })
             self._capture_requested[selected] = True
+            self._captures[selected].start(now, metadata=capture_metadata)
             self._sync_capture_mode(now)
             return self._bench_snapshot_locked(selected)
 
-    def stop_capture(self, mode=None, now=None):
+    def stop_capture(self, mode=None, now=None, metadata=None, **kwargs):
         now = self.clock() if now is None else now
+        metadata = dict(metadata or kwargs or {})
         with self._lock:
             selected = self._bench_mode(mode)
+            capture = self._captures[selected]
+            if metadata:
+                capture.metadata.update(metadata)
+                if capture.capture_id is not None:
+                    self.capture_store.update_capture(
+                        capture.capture_id, now, label=capture.metadata.get("label"),
+                        notes=capture.metadata.get("notes", ""),
+                    )
             self._capture_requested[selected] = False
-            self._captures[selected].stop(now)
+            capture.stop(now)
             return self._bench_snapshot_locked(selected)
 
     def clear_capture(self, mode=None):
         with self._lock:
             selected = self._bench_mode(mode)
             self._capture_requested[selected] = False
-            self._captures[selected].clear()
+            self._captures[selected].clear(self.clock())
             self._bench_results[selected] = None
             return self._bench_snapshot_locked(selected)
 
     def capture_csv(self, mode=None):
         with self._lock:
             return self._captures[self._bench_mode(mode)].csv()
+
+    def list_captures(self):
+        with self._lock:
+            return self.capture_store.list_captures()
+
+    def saved_capture(self, capture_id, include_samples=True):
+        with self._lock:
+            return self.capture_store.get_capture(capture_id, include_samples=include_samples)
+
+    def saved_capture_csv(self, capture_id):
+        return capture_csv(self.saved_capture(capture_id)["samples"])
+
+    def compare_saved_captures(self, baseline_id, current_id):
+        with self._lock:
+            baseline = self.capture_store.get_capture(baseline_id)
+            current = self.capture_store.get_capture(current_id)
+            return compare_captures(baseline, current)
 
     def run_scenario(self, name, mode=None, threshold_dbm=None, hysteresis_db=None):
         with self._lock:
@@ -833,9 +974,13 @@ class DashboardModel:
             self._bench_results[selected] = result
             return result
 
-    def update(self, p25, core, version=None, demo=False, now=None):
+    def update(self, p25, core, version=None, demo=False, now=None, voice=None):
         now = self.clock() if now is None else now
-        state = normalize_views(p25, core)
+        state = normalize_views(p25, core, voice=voice)
+        capture_state = dict(state)
+        for key in BASE_COUNTER_KEYS:
+            if key not in capture_state:
+                capture_state[key] = as_int(p25.get("p25t." + key))
         mode = "demo" if demo else "live"
         prefix = "DEMO " if demo else ""
         with self._lock:
@@ -870,7 +1015,7 @@ class DashboardModel:
             self._last_error = None
             self._version = dict(version or {})
             self._history.append(history_sample(state, now))
-            self._captures[mode].append(state, now)
+            self._captures[mode].append(capture_state, now, version=version if not demo else None)
             self._update_traffic(state, now)
 
     def disconnect(self, error):
@@ -908,6 +1053,7 @@ class DashboardModel:
                 "events": [dict(item) for item in reversed(self._events)],
                 "version": dict(self._version),
                 "roam_bench": self._bench_snapshot_locked(self._traffic_mode),
+                "captures": self.capture_store.list_captures(),
             }
 
 
@@ -933,6 +1079,15 @@ def demo_views(tick):
         "wrong_sys": 0, "retunes": tick // 19, "untuned": 0, "skips": tick // 29,
     }
     p25 = {"p25t." + key: str(value) for key, value in values.items()}
+    metadata = {
+        "refused": 0, "refused_tg": 0, "wrong_call": 0, "grants": 12,
+        "follows": 10, "enc_skip": 0, "mfr": 4, "mbt": 2, "mbt_op": 0,
+        "pdu_other": 0, "reg": 4, "req": 0, "aff_tg": 200, "deny_svc": 255,
+        "deny_reason": 0, "reg_tx": 1, "reg_ok": 1, "aff_tx": 1, "aff_ok": 1,
+        "req_tx": 0, "req_grant": 0, "denials": 0, "queued": 0, "timeouts": 0,
+        "send_fail": 0, "inb_busy": 0,
+    }
+    p25.update({"p25t." + key: str(value) for key, value in metadata.items()})
     return p25, {"rssi_dbm": str(-72 - tick % 7)}
 
 
@@ -985,12 +1140,15 @@ class LivePoller:
                 self.link = self._open()
             p25 = self.link.view_prefix("p25_trunk", "p25t.")
             core = self.link.view_prefix("core", "rssi")
-            if self.version is None:
-                try:
-                    self.version = self.link.version()
-                except Exception:
-                    self.version = {}
-            self.model.update(p25, core, version=self.version)
+            try:
+                voice = self.link.view_prefix("p25", "p25v.")
+            except Exception:
+                voice = {}
+            try:
+                self.version = self.link.version()
+            except Exception:
+                self.version = {}
+            self.model.update(p25, core, version=self.version, voice=voice)
             return True
         except Exception as exc:
             self._close()
@@ -1018,16 +1176,22 @@ class DashboardServer(ThreadingHTTPServer):
         self.html = HTML_PATH.read_bytes()
         super().__init__(address, DashboardHandler)
 
+    def server_close(self):
+        super().server_close()
+        self.model.close()
+
 
 class DashboardHandler(BaseHTTPRequestHandler):
     get_paths = frozenset({
         "/api/bench/capture.csv", "/api/bench/csv", "/api/roam_bench/capture.csv",
-        "/api/bench/scenarios", "/api/roam_bench/scenarios",
+        "/api/bench/scenarios", "/api/roam_bench/scenarios", "/api/captures",
+        "/api/captures/compare",
     })
     post_paths = frozenset({
         "/api/bench/start", "/api/bench/stop", "/api/bench/clear",
         "/api/roam_bench/start", "/api/roam_bench/stop", "/api/roam_bench/clear",
         "/api/bench/scenario", "/api/bench/scenarios/run", "/api/roam_bench/scenario",
+        "/api/captures/start", "/api/captures/stop", "/api/captures/compare",
     })
     actions = {
         "/api/bench/start": "start",
@@ -1042,9 +1206,22 @@ class DashboardHandler(BaseHTTPRequestHandler):
     })
 
     @classmethod
+    def _capture_resource(cls, path):
+        parts = path.strip("/").split("/")
+        if len(parts) == 3 and parts[:2] == ["api", "captures"] and parts[2].isdigit():
+            return "detail", int(parts[2])
+        if len(parts) == 4 and parts[:2] == ["api", "captures"] and parts[2].isdigit() and parts[3] == "csv":
+            return "csv", int(parts[2])
+        if len(parts) == 3 and parts[:2] == ["api", "captures"] and parts[2].endswith(".csv"):
+            capture_id = parts[2][:-4]
+            if capture_id.isdigit():
+                return "csv", int(capture_id)
+        return None
+
+    @classmethod
     def _allowed_methods(cls, path):
         methods = []
-        if path in cls.get_paths:
+        if path in cls.get_paths or cls._capture_resource(path):
             methods.append("GET")
         if path in cls.post_paths:
             methods.append("POST")
@@ -1079,29 +1256,82 @@ class DashboardHandler(BaseHTTPRequestHandler):
         body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
         self._send(body, "application/json; charset=utf-8")
 
+    def _request_json(self, length):
+        if length > 1048576:
+            raise ValueError("Request too large")
+        raw = self.rfile.read(length) if length else b"{}"
+        request = json.loads(raw.decode("utf-8") or "{}")
+        if not isinstance(request, dict):
+            raise ValueError("request must be a JSON object")
+        return request
+
+    @staticmethod
+    def _capture_ids(query=None, request=None):
+        query = query or {}
+        request = request or {}
+        def value(name):
+            short_name = name.replace("_id", "")
+            for key in (name, short_name):
+                if key in request:
+                    return request[key]
+            for key in (name, short_name):
+                if key in query:
+                    item = query[key]
+                    return item[0] if isinstance(item, list) else item
+            return None
+        baseline = value("baseline_id")
+        current = value("current_id")
+        if baseline is None or current is None:
+            raise ValueError("baseline_id and current_id are required")
+        return int(baseline), int(current)
+
+    def _send_capture_error(self, exc):
+        if isinstance(exc, KeyError):
+            self.send_error(404, "Capture not found")
+        elif isinstance(exc, CaptureComparisonError):
+            self.send_error(409, str(exc))
+        else:
+            self.send_error(400, str(exc))
+
     def do_GET(self):
         parsed = urlsplit(self.path)
         path = parsed.path
+        query = parse_qs(parsed.query)
         if self._reject_wrong_method(path, "GET"):
             return
-        if path == "/api/state":
-            self._json(self.server.model.snapshot())
-        elif path in ("/api/bench/capture.csv", "/api/bench/csv", "/api/roam_bench/capture.csv"):
-            mode = parse_qs(parsed.query).get("mode", [None])[0]
-            try:
+        try:
+            resource = self._capture_resource(path)
+            if path == "/api/state":
+                self._json(self.server.model.snapshot())
+            elif path == "/api/captures":
+                self._json({"ok": True, "captures": self.server.model.list_captures()})
+            elif path == "/api/captures/compare":
+                baseline, current = self._capture_ids(query)
+                result = self.server.model.compare_saved_captures(baseline, current)
+                result["ok"] = True
+                self._json(result)
+            elif resource and resource[0] == "detail":
+                capture = self.server.model.saved_capture(resource[1])
+                self._json({"ok": True, "capture": capture})
+            elif resource and resource[0] == "csv":
+                body = self.server.model.saved_capture_csv(resource[1]).encode("utf-8")
+                self._send(body, "text/csv; charset=utf-8", {
+                    "Content-Disposition": "attachment; filename=p25t-capture-%d.csv" % resource[1],
+                })
+            elif path in ("/api/bench/capture.csv", "/api/bench/csv", "/api/roam_bench/capture.csv"):
+                mode = query.get("mode", [None])[0]
                 body = self.server.model.capture_csv(mode=mode).encode("utf-8")
-            except ValueError as exc:
-                self.send_error(400, str(exc))
-                return
-            self._send(body, "text/csv; charset=utf-8", {
-                "Content-Disposition": "attachment; filename=p25t-roam-bench.csv",
-            })
-        elif path in ("/api/bench/scenarios", "/api/roam_bench/scenarios"):
-            self._json({"scenarios": scenario_list(), "label": ROAM_SYNTHETIC_LABEL})
-        elif path in ("/", "/index.html"):
-            self._send(self.server.html, "text/html; charset=utf-8")
-        else:
-            self.send_error(404, "Not found")
+                self._send(body, "text/csv; charset=utf-8", {
+                    "Content-Disposition": "attachment; filename=p25t-roam-bench.csv",
+                })
+            elif path in ("/api/bench/scenarios", "/api/roam_bench/scenarios"):
+                self._json({"scenarios": scenario_list(), "label": ROAM_SYNTHETIC_LABEL})
+            elif path in ("/", "/index.html"):
+                self._send(self.server.html, "text/html; charset=utf-8")
+            else:
+                self.send_error(404, "Not found")
+        except (KeyError, ValueError, TypeError, CaptureComparisonError) as exc:
+            self._send_capture_error(exc)
 
     def do_POST(self):
         path = urlsplit(self.path).path
@@ -1111,39 +1341,49 @@ class DashboardHandler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length", "0"))
             if length < 0:
                 raise ValueError("Content-Length must not be negative")
+            request = self._request_json(length) if length or path in self.actions or path in ("/api/captures/start", "/api/captures/stop", "/api/captures/compare") else {}
             if path in self.actions:
                 action = self.actions[path]
                 method = getattr(self.server.model, action + "_capture")
-                bench = method()
+                if action == "start":
+                    bench = method(metadata=request)
+                elif action == "stop":
+                    bench = method(metadata=request)
+                else:
+                    bench = method()
                 self._json({"ok": True, "roam_bench": bench})
                 return
+            if path in ("/api/captures/start", "/api/captures/stop"):
+                action = "start" if path.endswith("/start") else "stop"
+                method = getattr(self.server.model, action + "_capture")
+                bench = method(mode=request.get("mode"), metadata=request)
+                capture_id = bench.get("capture_id")
+                capture = self.server.model.saved_capture(capture_id, include_samples=False) if capture_id is not None else None
+                self._json({"ok": True, "roam_bench": bench, "capture": capture})
+                return
+            if path == "/api/captures/compare":
+                baseline, current = self._capture_ids(request=request)
+                result = self.server.model.compare_saved_captures(baseline, current)
+                result["ok"] = True
+                self._json(result)
+                return
             if path in self.scenario_paths:
-                if length > 16384:
-                    self.send_error(413, "Request too large")
-                    return
-                raw = self.rfile.read(length) if length else b"{}"
-                request = json.loads(raw.decode("utf-8") or "{}")
-                if not isinstance(request, dict):
-                    raise ValueError("scenario request must be a JSON object")
                 name = request.get("scenario", request.get("name"))
                 if not name:
                     raise ValueError("scenario name is required")
                 result = self.server.model.run_scenario(
-                    name,
-                    threshold_dbm=request.get("threshold_dbm"),
+                    name, threshold_dbm=request.get("threshold_dbm"),
                     hysteresis_db=request.get("hysteresis_db"),
                 )
                 self._json({
-                    "ok": True,
-                    "result": result,
-                    "passed": result["passed"],
+                    "ok": True, "result": result, "passed": result["passed"],
                     "observed": result["observed"],
                     "roam_bench": self.server.model.bench_snapshot(),
                 })
                 return
             self.send_error(404, "Not found")
-        except (ValueError, TypeError, json.JSONDecodeError) as exc:
-            self.send_error(400, str(exc))
+        except (KeyError, ValueError, TypeError, json.JSONDecodeError, CaptureComparisonError) as exc:
+            self._send_capture_error(exc)
 
     def _other_method(self):
         path = urlsplit(self.path).path
@@ -1165,10 +1405,12 @@ def main(argv=None):
     parser.add_argument("--http-port", type=int, default=8765)
     parser.add_argument("--demo", action="store_true", help="serve labelled synthetic data without a radio")
     parser.add_argument("--interval", type=float, default=1.0, help="poll interval in seconds")
+    parser.add_argument("--capture-db", default=str(Path(__file__).with_name("p25t_captures.sqlite3")),
+                        help="SQLite file for saved captures")
     args = parser.parse_args(argv)
     if args.interval <= 0:
         parser.error("--interval must be greater than zero")
-    model = DashboardModel(port=args.port, interval=args.interval)
+    model = DashboardModel(port=args.port, interval=args.interval, capture_db_path=args.capture_db)
     poller = DemoPoller(model) if args.demo else LivePoller(model)
     server = DashboardServer(("127.0.0.1", args.http_port), model)
     thread = threading.Thread(target=poller.run, name="p25t-poller", daemon=True)
@@ -1179,9 +1421,9 @@ def main(argv=None):
     except KeyboardInterrupt:
         pass
     finally:
-        server.server_close()
         poller.stop()
         thread.join(timeout=2.0)
+        server.server_close()
     return 0
 
 

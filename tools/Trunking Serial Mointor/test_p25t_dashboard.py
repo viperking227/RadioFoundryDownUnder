@@ -4,6 +4,8 @@
 import csv
 import io
 import json
+import shutil
+import subprocess
 import sys
 import threading
 import unittest
@@ -303,6 +305,99 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(snapshot["raw_data"]["p25_trunk"]["p25t.site"], "2")
 
 
+def run_dashboard_javascript(test_source):
+    node = shutil.which("node")
+    if node is None:
+        raise unittest.SkipTest("node is required for dashboard JavaScript tests")
+    html = dashboard.HTML_PATH.read_text()
+    script = html.split("<script>", 1)[1].split("</script>", 1)[0]
+    script = script.split("\nsetupTalkgroup();", 1)[0]
+    harness = "const document={querySelectorAll:()=>[]};\n" + script + "\n" + test_source
+    result = subprocess.run([node, "-e", harness], capture_output=True, text=True, timeout=10)
+    if result.returncode:
+        raise AssertionError("JavaScript test failed:\n" + result.stdout + result.stderr)
+
+
+class TalkgroupPanelTests(unittest.TestCase):
+    def test_status_precedence_watch_and_unknown_encryption(self):
+        run_dashboard_javascript(r"""
+const assert = require("node:assert/strict");
+const group = {target_type:"group", target:201, enc:0};
+const unit = {target_type:"unit", target:9991234, enc:0};
+assert.equal(talkgroupStatus(null, null), "ALL CLEAR");
+assert.equal(talkgroupStatus({...group, active:false}, 201), "ALL CLEAR");
+assert.equal(talkgroupStatus({...group, target:0, enc:1}, 201), "ALL CLEAR");
+assert.equal(talkgroupStatus({...group, enc:1}, 202), "ENCRYPTED");
+assert.equal(talkgroupStatus({...unit, enc:1}, 201), "ENCRYPTED");
+assert.equal(talkgroupStatus(group, 201), "WATCHED TG");
+assert.equal(talkgroupStatus(group, 202), "OTHER TG");
+assert.equal(talkgroupStatus(group, 0), "ACTIVE TG");
+assert.equal(talkgroupStatus(group, ""), "ACTIVE TG");
+assert.equal(talkgroupStatus({...group, enc:null}, 201), "WATCHED TG");
+assert.equal(talkgroupStatus({...group, enc:"unknown"}, 201), "WATCHED TG");
+assert.equal(talkgroupStatus(unit, 201), "UNIT CALL");
+assert.equal(normalizeWatchTg(null), null);
+assert.equal(normalizeWatchTg("0"), null);
+assert.equal(normalizeWatchTg("201"), 201);
+""")
+
+    def test_call_type_and_missing_display_values(self):
+        run_dashboard_javascript(r"""
+const assert = require("node:assert/strict");
+assert.equal(talkgroupCallType(null), "None");
+assert.equal(talkgroupCallType({target_type:"group", target:201}), "Group");
+assert.equal(talkgroupCallType({target_type:"unit", target:9991234}), "Unit");
+assert.equal(talkgroupCallType({target_type:"group", target:0}), "None");
+assert.equal(formatDebugId(null), "Unknown");
+assert.equal(formatDebugId(0), "None");
+assert.equal(formatPanelVoice(null), "Unknown");
+assert.equal(formatPanelSite(null), "Unknown");
+assert.equal(formatEncrypted(null), "Unknown");
+assert.equal(formatEncrypted("unknown"), "Unknown");
+""")
+
+    def test_metadata_uses_text_and_keeps_missing_values_unknown(self):
+        run_dashboard_javascript(r"""
+const assert = require("node:assert/strict");
+const rows = [];
+const body = {replaceChildren(){rows.length=0;}, append(row){rows.push(row);}};
+document.querySelector = () => body;
+document.createElement = () => ({children:[], append(child){this.children.push(child);}});
+renderTrunkingMetadata({mode:"live", raw_data:{p25_trunk:{"p25t.refused":"<raw>", "p25t.refused_tg":null}}}, true);
+assert.equal(rows.length, trunkingMetadata.length);
+assert.equal(rows[0].children[2].textContent, "<raw>");
+assert.equal(rows[1].children[2].textContent, "Unknown");
+assert.equal(rows[2].children[2].textContent, "Unknown");
+renderTrunkingMetadata({mode:"disconnected"}, false);
+assert.ok(rows.every(row => row.children[2].textContent === "Unknown"));
+""")
+
+    def test_demo_metadata_stays_in_raw_views(self):
+        model = dashboard.DashboardModel()
+        p25, core = dashboard.demo_views(1)
+        self.assertEqual(p25["p25t.grants"], "12")
+        model.update(p25, core, demo=True, now=1.0)
+        snapshot = model.snapshot()
+        self.assertEqual(snapshot["raw_data"]["p25_trunk"]["p25t.aff_tg"], "200")
+        self.assertNotIn("grants", snapshot["state"])
+
+    def test_panel_is_accessible_collapsed_and_updated_on_poll(self):
+        html = dashboard.HTML_PATH.read_text()
+        self.assertIn('<section class="panel traffic-panel" aria-labelledby="talkgroup-title">', html)
+        self.assertIn('id="talkgroup-status" class="state" role="status" aria-live="polite"', html)
+        self.assertIn('id="watch-tg" name="watch_tg" type="number"', html)
+        self.assertIn("Blank or 0 watches any talkgroup.", html)
+        self.assertIn("renderTalkgroup(data);", html)
+        self.assertIn('addEventListener("input"', html)
+        self.assertIn('<details class="panel raw-panel" aria-labelledby="trunking-metadata-title">', html)
+        self.assertNotIn('<details class="panel raw-panel" aria-labelledby="trunking-metadata-title" open', html)
+        for key in ("refused", "refused_tg", "wrong_call", "grants", "follows", "enc_skip",
+                    "mfr", "mbt", "mbt_op", "pdu_other", "reg", "req", "aff_tg",
+                    "deny_svc", "deny_reason", "denials"):
+            self.assertIn('["' + key + '"', html)
+        self.assertIn("cell.textContent=text", html)
+
+
 class RoamScenarioTests(unittest.TestCase):
     def test_predefined_scenarios_have_expected_results(self):
         expected = {
@@ -571,7 +666,7 @@ class PollerTests(unittest.TestCase):
         link = FakeLink()
         poller = dashboard.LivePoller(model, link_factory=lambda: link)
         self.assertTrue(poller.poll_once())
-        self.assertEqual(link.prefixes, [("p25_trunk", "p25t."), ("core", "rssi")])
+        self.assertEqual(link.prefixes, [("p25_trunk", "p25t."), ("core", "rssi"), ("p25", "p25v.")])
         self.assertEqual(model.snapshot()["version"], {"version": "test"})
         self.assertEqual(model.snapshot()["mode"], "live")
 

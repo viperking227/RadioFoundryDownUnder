@@ -67,6 +67,25 @@ disconnect finalizes the segment with its end time and duration. History entries
 source, voice channel, site, and encrypted status. The direct-file demo generates explicitly synthetic calls and keeps
 the same UI and history behavior.
 
+## Talkgroup debug panel
+
+The **Talkgroup debug** panel shows the current TG ID, group/unit/none call type, source, destination, encryption,
+voice frequency, and site from the existing normalized debug-link state and active call. The optional numeric **Watch
+TG** input is browser-local: blank or `0` watches any talkgroup. It does not send a radio command or change the
+debug-link view.
+
+The status is updated on every poll and when the watch input changes. Its precedence is **ALL CLEAR** when there is
+no active voice call or usable target, **ENCRYPTED** when an active call has `enc=1`, **OTHER TG** when a watched
+talkgroup differs from an active group call, **WATCHED TG** when they match, **UNIT CALL** for an active unit call,
+and **ACTIVE TG** otherwise. Missing or unrecognized encryption is shown as **Unknown** and never as encrypted.
+
+## Trunking metadata
+
+**Trunking metadata** is a collapsed-by-default table of existing raw `p25_trunk` fields. It includes refused grants
+and talkgroups, wrong-call detections, grants/follows/encrypted skips, multi-block and PDU counters, and registration,
+affiliation, request, and denial fields. Labels are expanded, raw keys remain visible, values use safe text rendering,
+and missing or disconnected values remain **Unknown**. The original raw debug-link panel is unchanged.
+
 ## Site history and raw debug-link data
 
 `/api/state` includes `site_history`, newest first, with up to 100 segments in each of the live and demo modes. A segment
@@ -107,18 +126,78 @@ to see expected and observed results and PASS/FAIL. **HOST MODEL / SYNTHETIC res
 or radio behavior.** Opening the HTML directly with `file:` disables bench controls and shows a bridge-required
 notice; it does not invent a live capture.
 
+## Persistent firmware capture comparison
+
+The **Saved Firmware Captures** panel stores sessions in SQLite. The server uses
+`tools/Trunking Serial Mointor/p25t_captures.sqlite3` by default; select another file with
+`--capture-db PATH`. The database contains capture metadata and every sample, not just the bounded
+in-memory graph buffer. A stopped capture survives server restarts. If the server stops while a
+capture is active or paused, reopening the database marks that session `stopped` and `interrupted`;
+it is not silently resumed or treated as a complete session.
+
+For a firmware comparison at site `002-16`:
+
+1. Connect the read-only debug link and start the dashboard. Enter a label, `002-16`, and optional
+   notes, then select **Start saved capture**. The observed RFSS/site, WACN, system ID, NAC, and
+   control channel are saved with the session. Firmware board, release/Git identity, and version
+   come from the read-only version view.
+2. Capture the first firmware, then select **Stop saved capture**. Perform any firmware change
+   separately using the approved procedure; this dashboard never flashes, reboots, writes registers,
+   injects keys, transmits, or presses PTT.
+3. Start a second saved capture on the same site with the new firmware identity, capture samples,
+   and stop it. Select the first session as **Baseline** and the second as **Current**, then select
+   **Compare selected**. The panel shows the verdict, score, baseline/current values, deltas, and
+   reasons for every metric. **Detail** shows saved metadata and a CSV link includes all samples.
+
+The HTTP API provides `POST /api/captures/start` and `/api/captures/stop` with JSON metadata,
+`GET /api/captures`, `GET /api/captures/ID`, `GET /api/captures/ID/csv`, and
+`GET /api/captures/compare?baseline_id=ID&current_id=ID`. Comparison also accepts a JSON POST to
+`/api/captures/compare`. The existing `/api/bench/start`, `/api/bench/stop`, and bench CSV routes
+use the same persistent capture sessions.
+
+Live and demo sessions are separate databases records and can never be used as each other's
+baseline. Comparison requires the same known site identity and the same `live` or `demo` mode.
+Active, paused, and interrupted sessions are rejected with HTTP 409 until a new complete session
+is started. A session with a site change or a firmware change during the session is also rejected
+with HTTP 409; split it into single-site, single-firmware sessions before comparing. A user-supplied
+site ID is a label/expectation, not a substitute for the observed identity.
+
+Stopped sessions with no samples, fewer than two valid samples, no positive observed time span, or
+no positive duration return an **inconclusive** result with a zero score rather than a better/worse verdict.
+
+Comparisons use counter deltas and rates per observed second, never raw cumulative totals as the
+score input. Counter resets are counted and adjusted using the post-reset value, with the adjustment
+shown in the metric details. Missing samples break the observed counter chain and make that metric
+inconclusive rather than treating missing values as zero. The result includes sample validity and
+duration, RSSI count/minimum/maximum/mean, control-channel CRC, loss, hunt, retune, fallback and skip
+rates, and available Phase 2 and `p25v.*` voice-path counters. `p25t.p2_sync_misses` and related
+`p2` fields are included when a debug-link view supplies them; fields absent from the view remain
+`missing`. The current view does not provide `p25t.p2_sync_misses`, so the dashboard does not invent
+it. External SDRTrunk reference counts are not available and are not fabricated.
+
+The deterministic score is documented in each comparison response. Each complete comparable metric
+contributes its fixed weight: `+weight` for better, `-weight` for worse, and zero for equal. The
+score is `100 * signed weight / comparable weight`, from -100 to +100. Missing or gapped metrics are
+not scored. **Better** requires at least +10, **worse** requires at most -10, and less than 20%
+comparable weight is always **inconclusive**. The panel also shows the individual outcomes, so the
+score is never the only result.
+
+These counters do not measure subjective decoded audio quality. PCM audio capture is required for
+that assessment; no audio-quality verdict is inferred from voice counters.
+
 ## Tests
 
-Run the focused tests from this directory. They use fake links and a loopback HTTP server, not radio hardware:
+Run the focused tests from this directory. They use fake links and a loopback HTTP server, not radio hardware. The
+inline JavaScript tests use Node.js; without it, those tests are skipped:
 
 ```sh
 cd "tools/Trunking Serial Mointor"
-python3 -m unittest -v test_p25t_dashboard.py
+python3 -m unittest -v test_p25t_dashboard.py test_p25t_captures.py
 ```
 
 In PowerShell:
 
 ```powershell
 cd "tools/Trunking Serial Mointor"
-py -m unittest -v test_p25t_dashboard.py
+py -m unittest -v test_p25t_dashboard.py test_p25t_captures.py
 ```
