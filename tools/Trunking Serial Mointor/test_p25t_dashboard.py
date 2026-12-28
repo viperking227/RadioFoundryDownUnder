@@ -893,5 +893,118 @@ class HtmlTests(unittest.TestCase):
             thread.join(timeout=2)
 
 
+class DashboardUiTests(unittest.TestCase):
+    def test_tabs_and_test_sample_checklist_markup(self):
+        html = dashboard.HTML_PATH.read_text()
+        self.assertIn('role="tablist" aria-label="Dashboard views"', html)
+        self.assertIn('id="tab-live" type="button" role="tab" aria-selected="true" aria-controls="panel-live"', html)
+        self.assertIn('id="tab-captures" type="button" role="tab" aria-selected="false" aria-controls="panel-captures" tabindex="-1"', html)
+        self.assertIn("Live monitor", html)
+        self.assertIn("Captures &amp; compare", html)
+        self.assertIn('id="panel-live" class="dashboard-tabpanel" role="tabpanel" aria-labelledby="tab-live"', html)
+        self.assertIn('id="panel-captures" class="dashboard-tabpanel" role="tabpanel" aria-labelledby="tab-captures" hidden', html)
+        self.assertLess(html.index('id="panel-live"'), html.index('id="bench-start"'))
+        self.assertLess(html.index('id="panel-captures"'), html.index('id="capture-start"'))
+        self.assertEqual(html.count("data-checklist-item="), 8)
+        for text in (
+            "no TX or radio writes", "live or demo data", "date/time and firmware identity",
+            "expected and observed site identity", "duration and operating conditions",
+            "started and stopped the capture", "same site and mode",
+            "deltas/rates, missing samples, resets", "no audio-quality claim",
+            "p2_sync_misses", "SDRTrunk",
+        ):
+            self.assertIn(text, html)
+        self.assertIn('id="sample-checklist-progress" role="status" aria-live="polite"', html)
+        self.assertIn('id="sample-checklist-reset" type="button">Reset checklist</button>', html)
+        self.assertIn("localStorage", html)
+
+    def test_tabs_support_click_and_keyboard_navigation(self):
+        run_dashboard_javascript(r"""
+const assert = require("node:assert/strict");
+function makeTab(id, selected) {
+ const attrs = {"aria-controls": id === "tab-live" ? "panel-live" : "panel-captures", "aria-selected": String(selected)};
+ return {attrs, listeners:{}, tabIndex:0, focused:false,
+  setAttribute(key, value){this.attrs[key]=value;}, getAttribute(key){return this.attrs[key];},
+  addEventListener(key, listener){this.listeners[key]=listener;}, focus(){this.focused=true;}};
+}
+const tabs = [makeTab("tab-live", true), makeTab("tab-captures", false)];
+const panels = {"panel-live":{hidden:false}, "panel-captures":{hidden:true}};
+document.querySelectorAll = () => tabs;
+document.getElementById = id => panels[id];
+setupDashboardTabs();
+assert.equal(tabs[0].getAttribute("aria-selected"), "true");
+assert.equal(panels["panel-live"].hidden, false);
+assert.equal(panels["panel-captures"].hidden, true);
+tabs[1].listeners.click();
+assert.equal(tabs[1].getAttribute("aria-selected"), "true");
+assert.equal(tabs[0].tabIndex, -1);
+assert.equal(panels["panel-live"].hidden, true);
+assert.equal(panels["panel-captures"].hidden, false);
+let prevented = false;
+tabs[0].listeners.keydown({key:"ArrowRight", preventDefault(){prevented=true;}});
+assert.equal(prevented, true);
+assert.equal(tabs[1].focused, true);
+tabs[1].listeners.keydown({key:"Home", preventDefault(){}});
+assert.equal(tabs[0].getAttribute("aria-selected"), "true");
+tabs[0].listeners.keydown({key:"End", preventDefault(){}});
+assert.equal(tabs[1].getAttribute("aria-selected"), "true");
+tabs[1].listeners.keydown({key:"ArrowRight", preventDefault(){}});
+assert.equal(tabs[0].getAttribute("aria-selected"), "true");
+""")
+
+    def test_checklist_persists_only_progress_and_resets(self):
+        run_dashboard_javascript(r"""
+const assert = require("node:assert/strict");
+const values = {};
+globalThis.window = {localStorage:{
+ getItem(key){return Object.prototype.hasOwnProperty.call(values, key) ? values[key] : null;},
+ setItem(key, value){values[key]=value;}
+}};
+const items = ["read_only", "live_demo"].map(key => ({dataset:{checklistItem:key}, checked:false, listeners:{},
+ addEventListener(name, listener){this.listeners[name]=listener;}}));
+const nodes = {
+ "sample-checklist-progress":{textContent:""},
+ "sample-checklist-storage":{textContent:""},
+ "sample-checklist-reset":{listeners:{}, addEventListener(name, listener){this.listeners[name]=listener;}}
+};
+document.querySelectorAll = () => items;
+document.getElementById = id => nodes[id];
+setupTestChecklist();
+assert.equal(nodes["sample-checklist-progress"].textContent, "0 of 2 checks complete");
+items[0].checked = true;
+items[0].listeners.change();
+assert.equal(nodes["sample-checklist-progress"].textContent, "1 of 2 checks complete");
+assert.deepEqual(JSON.parse(values[CHECKLIST_STORAGE_KEY]), {read_only:true});
+items[1].checked = true;
+items[1].listeners.change();
+assert.deepEqual(JSON.parse(values[CHECKLIST_STORAGE_KEY]), {read_only:true, live_demo:true});
+nodes["sample-checklist-reset"].listeners.click();
+assert.ok(items.every(item => !item.checked));
+assert.equal(nodes["sample-checklist-progress"].textContent, "0 of 2 checks complete");
+assert.deepEqual(JSON.parse(values[CHECKLIST_STORAGE_KEY]), {});
+""")
+
+    def test_checklist_keeps_page_local_state_when_storage_is_unavailable(self):
+        run_dashboard_javascript(r"""
+const assert = require("node:assert/strict");
+globalThis.window = {};
+const item = {dataset:{checklistItem:"read_only"}, checked:false, listeners:{},
+ addEventListener(name, listener){this.listeners[name]=listener;}};
+const nodes = {
+ "sample-checklist-progress":{textContent:""},
+ "sample-checklist-storage":{textContent:""},
+ "sample-checklist-reset":{addEventListener(){}}
+};
+document.querySelectorAll = () => [item];
+document.getElementById = id => nodes[id];
+setupTestChecklist();
+assert.match(nodes["sample-checklist-storage"].textContent, /page only/);
+item.checked = true;
+item.listeners.change();
+assert.equal(nodes["sample-checklist-progress"].textContent, "1 of 1 checks complete");
+assert.equal(item.checked, true);
+""")
+
+
 if __name__ == "__main__":
     unittest.main()
