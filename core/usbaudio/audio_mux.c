@@ -14,7 +14,7 @@ static const hal_audio_t *hw;
 static bool host_only;		// hw is a host-only stream (audio_mux_host_only)
 static hal_audio_t wrapped;
 
-static audio_block_cb_t volatile prim_cb;	// the radio's user that started the stream (DMR voice or a beep)
+static audio_block_cb_t volatile prim_cb;	// the radio's user that started the stream (DMR/P25 voice or a beep)
 static void *volatile prim_ctx;
 static bool running;				// the board's stream runs (radio task)
 static volatile audio_mux_rx_t host_rx;

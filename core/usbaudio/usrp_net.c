@@ -50,20 +50,28 @@ static bool dmr_mode(void)
 	return hostlink_view.ch.mode == RADIO_MODE_DMR;
 }
 
+static bool p25_mode(void)
+{
+	return hostlink_view.ch.mode == RADIO_MODE_P25;
+}
+
 static bool fm_rx_audio(void)
 {
 	const hal_audio_tap_t *tap = board.audio_tap;
 	return tap != NULL && (tap->caps & AUDIO_TAP_FM_RX) != 0;
 }
 
-// FM receive audio only from a board whose stream carries it: elsewhere the stream's input is the microphone
+// FM receive audio only from a board whose stream carries it; P25 uses the decoded voice's output while a call is on
 static audio_mux_rx_t rx_source(void)
 {
 	if (hostlink_view.hotspot) {
 		return AUDIO_MUX_RX_OFF;
 	}
 	if (audio_mux_host_only_on()) {
-		return dmr_mode() ? AUDIO_MUX_RX_SILENT : AUDIO_MUX_RX_INPUT;	// its input is FM receive audio
+		return (dmr_mode() || p25_mode()) ? AUDIO_MUX_RX_SILENT : AUDIO_MUX_RX_INPUT;
+	}
+	if (p25_mode()) {
+		return !tx_on && hostlink_view.state == RS_RX ? AUDIO_MUX_RX_OUTPUT : AUDIO_MUX_RX_SILENT;
 	}
 	if (dmr_mode()) {
 		return AUDIO_MUX_RX_OUTPUT;
@@ -93,7 +101,7 @@ static void key(void)
 	bool fm_ok = tap != NULL && tap->fm_tx_inject != NULL && (tap->caps & AUDIO_TAP_FM_TX) != 0;
 	// DMR from the host needs the radio's own PCM stream: a host-only one carries FM receive audio alone
 	bool dmr_ok = !audio_mux_host_only_on();
-	if (hostlink_view.hotspot || (dmr_mode() ? !dmr_ok : !fm_ok)) {
+	if (hostlink_view.hotspot || p25_mode() || (dmr_mode() ? !dmr_ok : !fm_ok)) {
 		st.refused++;
 		return;
 	}

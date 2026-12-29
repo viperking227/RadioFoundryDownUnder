@@ -577,6 +577,84 @@ static void test_host_only(void)
 	CHECK(!audio_mux_host_only_on());
 }
 
+static void test_usrp_p25_rx(void)
+{
+	reset();
+	usrp_net_start();
+	view.ch.mode = RADIO_MODE_P25;
+	CHECK(radio_audio->start(prim, NULL));
+	for (int i = 0; i < AUDIO_BLOCK_SAMPLES; i++) {
+		mic[i] = 321;
+	}
+	wc_frames = wc_open = 0;
+	tick();
+	int16_t got[AUDIO_BLOCK_SAMPLES];
+	CHECK(audio_mux_host_read(got, AUDIO_BLOCK_SAMPLES) == AUDIO_BLOCK_SAMPLES && got[0] == 0 && got[159] == 0);
+
+	view.state = RS_RX;
+	wc_frames = wc_open = 0;
+	tick();
+	tick();
+	CHECK(wc_frames > 0 && wc_open == wc_frames && wc_first == 7);
+	CHECK(nsent > 0);
+	usrp_header_t h;
+	int16_t pcm[USRP_FRAME_SAMPLES];
+	size_t ns;
+	CHECK(usrp_parse(sent[nsent - 1].data, (size_t)sent[nsent - 1].len, &h, pcm, &ns) == USRP_PARSE_OK && h.keyup);
+
+	view.state = RS_TX;
+	int n0 = nsent;
+	tick();
+	CHECK(nsent == n0 + 1);
+	CHECK(usrp_parse(sent[n0].data, (size_t)sent[n0].len, &h, pcm, &ns) == USRP_PARSE_OK && !h.keyup);
+	tick();
+	CHECK(nsent == n0 + 1);
+
+	view.state = RS_RX;
+	view.hotspot = true;
+	n0 = nsent;
+	tick();
+	tick();
+	CHECK(nsent == n0);
+	view.hotspot = false;
+	peer_frame(0x0A000063u, true, 900, 1000);
+	CHECK(!keyed && !audio_mux_host_transmits() && host_downs == 0);
+	peer_frame(0x0A000063u, false, 901, 0);
+
+	view.ch.mode = RADIO_MODE_FM;
+	for (int i = 0; i < AUDIO_BLOCK_SAMPLES; i++) {
+		mic[i] = 321;
+	}
+	wc_frames = wc_open = 0;
+	tick();
+	tick();
+	CHECK(wc_frames > 0 && wc_open == wc_frames && wc_first == 321);
+
+	view.ch.mode = RADIO_MODE_DMR;
+	wc_frames = wc_open = 0;
+	tick();
+	tick();
+	CHECK(wc_frames > 0 && wc_open == wc_frames && wc_first == 7);
+
+	view.ch.mode = RADIO_MODE_P25;
+	wc_frames = wc_open = 0;
+	tick();
+	tick();
+	CHECK(wc_frames > 0 && wc_open == wc_frames && wc_first == 7);
+	view.state = RS_IDLE;
+	tick();
+	wc_frames = wc_open = 0;
+	tick();
+	tick();
+	CHECK(wc_frames > 0 && wc_first == 0);
+
+	view.ch.mode = RADIO_MODE_FM;
+	usrp_net_poll(now, false);
+	audio_mux_service(now);
+	radio_audio->stop();
+	CHECK(!hw.streaming);
+}
+
 #if CONFIG_APRS_RX
 // Up to n of the APRS ring's samples into out, as the radio task takes them (peek, then consume)
 static uint32_t aprs_take(int16_t *out, uint32_t n)
@@ -716,6 +794,7 @@ int main(void)
 	test_usrp_tx();
 	test_usrp_tx_lost();
 	test_host_only();
+	test_usrp_p25_rx();
 #if CONFIG_APRS_RX
 	test_mux_aprs();
 #endif
