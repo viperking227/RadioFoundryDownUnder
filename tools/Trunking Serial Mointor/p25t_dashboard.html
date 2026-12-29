@@ -1,0 +1,890 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026 The RadioFoundry Authors -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P25T Roam Monitor</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1118;--panel:#121c27;--line:#2a3b4c;--text:#edf5fb;--muted:#9fb2c3;--cyan:#55d6e8;--green:#68e0a5;--amber:#ffd166;--red:#ff7b86}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.4 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}main{max-width:1500px;margin:auto;padding:16px}header{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:12px}h1{font-size:22px;margin:0 0 3px;letter-spacing:.02em}.subtitle,.meta{color:var(--muted)}.badge{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:6px 11px;font-weight:700;white-space:nowrap}.badge.live{color:var(--green);border-color:var(--green)}.badge.demo{color:var(--amber);border-color:var(--amber)}.badge.disconnected{color:var(--red);border-color:var(--red)}#notice{margin:12px 0 0;padding:9px 12px;border-left:4px solid var(--amber);background:#2a2518;color:#ffe6a3}#error{margin:10px 0 0;color:var(--red)}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px;margin-top:12px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;min-width:0}.panel h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);margin:0 0 9px}.state{font-size:25px;font-weight:750;color:var(--cyan);margin:0}.readout{font-size:22px;font-weight:700;margin:0;overflow-wrap:anywhere}.ids{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.ids div{min-width:0}dt{color:var(--muted);font-size:12px}dd{margin:2px 0 0;font-variant-numeric:tabular-nums;font-weight:650;overflow-wrap:anywhere}.wide{grid-column:span 2}.counters{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:9px}.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:10px;margin-top:10px}.chart{margin:0}.chart svg{display:block;width:100%;height:auto;background:#0d151e;border-radius:5px}.chart .gridline{stroke:#263746;stroke-width:1}.chart .axis{fill:var(--muted);font-size:11px}.chart .line{fill:none;stroke:var(--cyan);stroke-width:2;vector-effect:non-scaling-stroke}.chart.health .line{stroke:var(--green)}.chart .empty{fill:var(--muted);font-size:13px}.chart figcaption{color:var(--muted);font-size:12px;margin-top:5px}ol{list-style:none;padding:0;margin:0;max-height:310px;overflow:auto}li{display:grid;grid-template-columns:105px 1fr;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}time{color:var(--muted);font-variant-numeric:tabular-nums}.footer{margin-top:12px;color:var(--muted);font-size:12px}[hidden]{display:none!important}@media(max-width:600px){main{padding:10px}header{display:block}.badge{margin-top:10px}.wide{grid-column:span 1}.charts{grid-template-columns:1fr}li{grid-template-columns:90px 1fr}}@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+.traffic-panel{margin-top:10px}.traffic-fields{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.table-wrap{overflow-x:auto;max-width:100%}table{width:100%;border-collapse:collapse;min-width:900px}caption{text-align:left;color:var(--muted);margin-bottom:7px}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}th{color:var(--muted);font-size:12px}td{font-variant-numeric:tabular-nums}tr.active td{color:var(--cyan)}[data-help]{position:relative;cursor:help}[data-help]:focus{outline:2px solid var(--cyan);outline-offset:2px}.help-tooltip{position:fixed;z-index:20;max-width:320px;padding:8px 10px;border:1px solid var(--cyan);border-radius:6px;background:#0b1118;color:var(--text);box-shadow:0 4px 16px #0008;pointer-events:none}.help-tooltip[hidden]{display:none}.raw-panel{margin-top:10px}.raw-panel summary{cursor:pointer;font-weight:700;color:var(--cyan)}.raw-panel .table-wrap{margin-top:9px}.raw-panel table{min-width:680px}.site-panel{margin-top:10px}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.bench-panel{margin-top:10px}.bench-warning{padding:8px 10px;border-left:4px solid var(--amber);background:#2a2518;color:#ffe6a3}.bench-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}.bench-controls button,.bench-controls a,.bench-controls select,.bench-controls input{font:inherit}.bench-controls button,.bench-controls a{display:inline-block;border:1px solid var(--cyan);border-radius:5px;background:#17303d;color:var(--text);padding:7px 10px;cursor:pointer;text-decoration:none}.bench-controls button:disabled,.bench-controls a[aria-disabled="true"]{opacity:.5;cursor:not-allowed}.bench-controls label{color:var(--muted)}.bench-summary{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}.bench-result{margin-top:10px;padding:9px 10px;border:1px solid var(--line);border-radius:5px;white-space:pre-wrap}.bench-result.pass{border-color:var(--green);color:var(--green)}.bench-result.fail{border-color:var(--red);color:var(--red)}@media(max-width:600px){main{padding:10px}.traffic-fields{grid-template-columns:repeat(2,minmax(0,1fr))}th,td{padding:6px}}
+.capture-panel{margin-top:10px}.capture-panel input,.capture-panel select{font:inherit;max-width:100%}.capture-panel pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto}.capture-verdict{font-size:22px;font-weight:750}.capture-verdict.better{color:var(--green)}.capture-verdict.worse{color:var(--red)}.capture-verdict.inconclusive{color:var(--amber)}.capture-table{min-width:1050px}.capture-limitations{color:var(--muted)}
+.dashboard-tabs{margin-top:12px;border-bottom:1px solid var(--line)}[role="tablist"]{display:flex;gap:4px;flex-wrap:wrap}[role="tab"]{border:1px solid var(--line);border-bottom:0;border-radius:6px 6px 0 0;background:var(--panel);color:var(--muted);font:inherit;font-weight:700;padding:9px 14px;cursor:pointer}[role="tab"][aria-selected="true"]{color:var(--cyan);border-color:var(--cyan)}[role="tab"]:focus-visible,.checklist input:focus-visible,.checklist button:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}.dashboard-tabpanel[hidden]{display:none}.checklist-panel{margin-top:10px}.checklist{list-style:none;padding:0;margin:10px 0;display:grid;gap:9px}.checklist li{display:block;padding:0;border-bottom:0}.checklist label{display:flex;gap:9px;align-items:flex-start;cursor:pointer}.checklist input{width:18px;height:18px;margin:2px 0 0;flex:none;accent-color:var(--cyan)}#sample-checklist-progress{font-weight:700}.checklist-note{color:var(--muted)}
+
+:root{color-scheme:dark;--bg:#0d141b;--panel:#151f29;--panel-raised:#1a2631;--line:#304252;--text:#edf3f7;--muted:#a9bac7;--cyan:#79c9d4;--green:#83d7ae;--amber:#e7c477;--red:#f09aa3}
+html{background:var(--bg)}
+body{background:var(--bg);color:var(--text);font-size:14px;line-height:1.45}
+main{max-width:1280px;padding:20px}
+header{align-items:center;gap:20px;padding-bottom:16px}
+h1{font-size:24px;letter-spacing:-.02em}
+.subtitle{font-size:14px}.meta{color:var(--muted);font-size:12px}
+.badge{padding:6px 10px;font-size:11px;letter-spacing:.06em}
+#notice{margin-top:14px;padding:10px 12px}
+#error{margin-top:12px;padding:10px 12px;border:1px solid #75434a;border-radius:6px;background:#2b1b20}
+.dashboard-tabs{margin-top:16px}
+[role="tab"]{padding:9px 13px;min-height:40px}
+#panel-live:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+#panel-live>.grid{grid-column:1/-1;margin-top:0}
+#panel-live>.panel,#panel-live>.raw-panel,#panel-live>.charts,#panel-live>section{margin-top:0}
+#panel-live>.raw-panel,#panel-live>.charts,#panel-live>.site-panel,#panel-live>section[aria-labelledby="traffic-history-title"],#panel-live>section[aria-labelledby="events-title"]{grid-column:1/-1}
+#panel-live>.grid .panel{background:var(--panel-raised)}
+.panel{padding:14px;border-radius:9px;background:var(--panel)}
+.panel h2{font-size:12px;letter-spacing:.07em;margin-bottom:10px}
+.state{font-size:22px;line-height:1.2;color:var(--cyan)}
+.readout{font-size:21px;line-height:1.25;white-space:nowrap}
+.ids{gap:10px 16px}.ids div{min-width:0}
+dt{font-size:12px;color:var(--muted)}dd{font-size:14px;margin-top:3px}
+.traffic-panel .state{font-size:18px;margin-bottom:12px}
+.traffic-fields{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+.panel-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.panel-heading h2{margin:0}
+.status-pill{display:inline-block;padding:3px 8px;border:1px solid var(--line);border-radius:999px;color:var(--muted);font-size:11px;white-space:nowrap}
+.status-pill.good{color:var(--green);border-color:#47755f}.status-pill.warn{color:var(--amber);border-color:#79683e}.status-pill.bad{color:var(--red);border-color:#79484f}
+.view-error{margin:0 0 10px;padding:8px 10px;border-left:3px solid var(--red);background:#2b1b20;color:#ffc2c8;overflow-wrap:anywhere}
+.view-error[hidden]{display:none}
+.voice-fields{grid-template-columns:repeat(4,minmax(0,1fr))}
+.voice-fields dd,.engine-fields dd{font-variant-numeric:tabular-nums}
+.inline-details{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+.inline-details summary{cursor:pointer;color:var(--cyan);font-weight:650;min-height:28px}
+.inline-details summary:focus-visible,.raw-panel summary:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+.inline-details .ids{margin-top:10px}
+.raw-panel summary{font-size:13px}
+.bench-controls{gap:10px;margin:10px 0}
+.bench-controls button,.bench-controls a,.bench-controls select,.bench-controls input{font:inherit}
+.bench-controls button,.bench-controls a{min-height:38px;padding:8px 11px;border-radius:6px;background:#1d3540;border-color:#4b7b87;text-decoration:none}
+.bench-controls input,.bench-controls select{min-height:38px;padding:6px 8px;border:1px solid var(--line);border-radius:5px;background:#0f1921;color:var(--text)}
+.bench-controls label{color:var(--text);font-size:12px}
+button,a,input,select,summary,[tabindex="0"]{outline-offset:3px}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,[tabindex="0"]:focus-visible{outline:2px solid var(--cyan)}
+.charts{gap:12px;margin-top:0}.chart svg{background:#101a23}
+.table-wrap{max-width:100%;overflow:auto}
+th,td{padding:8px}th{font-size:11px;letter-spacing:.03em}
+.footer{margin-top:16px;padding-top:12px;border-top:1px solid var(--line);color:var(--muted);font-size:12px}
+@media(max-width:850px){.voice-fields{grid-template-columns:repeat(2,minmax(0,1fr))}#panel-live:not([hidden]){grid-template-columns:1fr}#panel-live>.grid,#panel-live>.raw-panel,#panel-live>.charts,#panel-live>.site-panel{grid-column:1}}
+@media(max-width:560px){main{padding:12px}header{align-items:flex-start;flex-direction:column;gap:10px}h1{font-size:21px}.readout{font-size:19px;white-space:normal}.voice-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.ids{grid-template-columns:repeat(2,minmax(0,1fr))}.bench-controls{align-items:stretch}.bench-controls label{flex-basis:100%}.bench-controls input,.bench-controls select{width:100%;max-width:none}.bench-controls button,.bench-controls a{text-align:center}}
+
+.live-overview{grid-column:1/-1;padding:14px;border:1px solid #3a5262;border-top:3px solid var(--cyan);border-radius:9px;background:#111c26}
+body[data-mode="demo"] .live-overview{border-top-color:var(--amber)}
+body[data-mode="disconnected"] .live-overview{border-top-color:var(--red)}
+.overview-top{display:flex;align-items:center;justify-content:space-between;gap:12px 20px;flex-wrap:wrap}
+.overview-top h2{margin:0;color:var(--text);font-size:15px;letter-spacing:.01em;text-transform:none}
+.eyebrow{margin:0 0 2px;color:var(--muted);font-size:10px;font-weight:700;letter-spacing:.14em;text-transform:uppercase}
+.overview-strip{display:flex;align-items:center;justify-content:flex-end;gap:8px 14px;flex-wrap:wrap;color:var(--muted);font-size:12px}
+.overview-strip .badge{font-size:10px;padding:4px 8px}
+.overview-source{color:var(--text)}
+.overview-updated{white-space:nowrap}
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:9px;margin-top:12px}
+.kpi{min-width:0;padding:11px 12px;border:1px solid var(--line);border-radius:6px;background:var(--panel-raised)}
+.kpi h3{margin:0 0 7px;color:var(--muted);font-size:10px;font-weight:700;letter-spacing:.09em;text-transform:uppercase}
+.kpi-value{margin:0;color:var(--text);font-size:25px;font-weight:700;line-height:1.15;letter-spacing:-.025em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.kpi-meta{margin:6px 0 0;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.health-stack{display:grid;gap:6px;justify-items:start}
+.health-stack .status-pill{white-space:normal;text-align:left;line-height:1.3}
+.overview-charts{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:12px}
+.overview-charts .chart{padding:11px}
+.overview-charts .chart h2{margin-bottom:7px}
+.overview-charts .chart svg{max-height:190px}
+#panel-live>.traffic-panel[aria-labelledby="traffic-title"]{grid-column:1/-1}
+.advanced-panel{grid-column:1/-1;padding:0;overflow:hidden}
+.advanced-panel>summary{padding:13px 14px;cursor:pointer;color:var(--cyan);font-weight:700;min-height:44px}
+.advanced-panel>summary:focus-visible,.advanced-content summary:focus-visible{outline:2px solid var(--cyan);outline-offset:-3px}
+.advanced-panel[open]>summary{border-bottom:1px solid var(--line);background:#17232e}
+.advanced-content{display:grid;gap:12px;padding:12px}
+.advanced-content>.panel,.advanced-content>.raw-panel,.advanced-content>.grid{margin-top:0;min-width:0}
+.advanced-content .grid{grid-template-columns:repeat(auto-fit,minmax(155px,1fr))}
+.current-state-details{grid-column:1/-1}
+.current-state-details>summary{padding:12px 14px;cursor:pointer;color:var(--cyan);font-weight:700}
+.current-state-details>.grid{padding:0 14px 14px}
+.engine-primary{grid-template-columns:repeat(3,minmax(0,1fr));margin:0 0 10px}
+@media(max-width:850px){.overview-charts{grid-template-columns:1fr}.engine-primary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.live-overview{padding:12px}.overview-strip{justify-content:flex-start}.kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.kpi{padding:10px}.kpi-value{font-size:21px}.overview-charts{grid-template-columns:minmax(0,1fr)}.advanced-content{padding:9px}.engine-primary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+</style>
+</head>
+<body data-mode="disconnected">
+<main>
+<header>
+<div><h1>P25T Roam Monitor</h1><div class="subtitle">Control channel, site identity, signal and block health</div><div class="meta" id="source">Waiting for dashboard bridge</div></div>
+<div id="connection" class="badge disconnected" role="status" aria-live="polite">DISCONNECTED</div>
+</header>
+<div id="notice" hidden><strong>DEMO — synthetic data.</strong> These values are generated for testing and are not radio data.</div>
+<p id="error" role="alert" hidden></p>
+<div class="dashboard-tabs">
+<div role="tablist" aria-label="Dashboard views">
+<button id="tab-live" type="button" role="tab" aria-selected="true" aria-controls="panel-live">Live monitor</button>
+<button id="tab-captures" type="button" role="tab" aria-selected="false" aria-controls="panel-captures" tabindex="-1">Captures &amp; compare</button>
+</div>
+</div>
+<section id="panel-live" class="dashboard-tabpanel" role="tabpanel" aria-labelledby="tab-live">
+<section class="live-overview" aria-labelledby="live-overview-title">
+<div class="overview-top">
+<div><p class="eyebrow">Instrument monitor</p><h2 id="live-overview-title">Live overview</h2></div>
+<div class="overview-strip" aria-label="Connection and data source">
+<span id="overview-connection" class="badge disconnected">DISCONNECTED</span>
+<span id="overview-source" class="overview-source">Waiting for dashboard bridge</span>
+<span class="overview-updated">Updated <span id="overview-updated">—</span></span>
+</div>
+</div>
+<div class="kpi-grid" aria-label="High-value live measurements">
+<article class="kpi"><h3>Follower state</h3><p class="kpi-value" data-field="state" data-format="state">—</p><p class="kpi-meta">Active: <span data-field="on" data-format="boolean">—</span></p></article>
+<article class="kpi"><h3>Receive signal</h3><p class="kpi-value" data-field="rssi_dbm" data-format="rssi">—</p><p class="kpi-meta">Core RSSI</p></article>
+<article class="kpi"><h3>CRC health</h3><p class="kpi-value" data-field="crc_health" data-format="percent">—</p><p class="kpi-meta">Blocks <span data-field="blocks">—</span> · failed <span data-field="crc_fail">—</span></p></article>
+<article class="kpi"><h3>Observed site</h3><p class="kpi-value">Site <span data-field="site" data-format="site">—</span></p><p class="kpi-meta">RFSS <span data-field="rfss" data-format="site">—</span></p></article>
+<article class="kpi"><h3>Voice channel / talkgroup</h3><p class="kpi-value" id="overview-voice">Not tuned</p><p class="kpi-meta"><span id="overview-talkgroup">Not heard</span> · <span id="overview-call-target">No active call</span></p><p class="kpi-meta">Source <span id="overview-source-unit">Not heard</span></p></article>
+<article class="kpi kpi-health"><h3>Voice / engine health</h3><div class="health-stack"><span id="voice-health-status" class="status-pill" role="status" aria-live="polite">Waiting for voice data</span><span id="engine-status" class="status-pill" role="status" aria-live="polite">Waiting for engine data</span></div><p class="kpi-meta">View availability, not audio quality</p></article>
+</div>
+<section class="charts overview-charts" aria-label="Rolling receiver and block health graphs">
+<figure class="panel chart"><h2>RSSI history</h2><svg id="rssiGraph" viewBox="0 0 640 180" role="img" aria-labelledby="rssiTitle rssiDesc"><title id="rssiTitle">Rolling core RSSI</title><desc id="rssiDesc">Line graph of received signal strength in dBm.</desc><path class="gridline" d="M42 14H598M42 84H598M42 154H598"/><text class="axis y-max" x="4" y="18">—</text><text class="axis y-min" x="4" y="158">—</text><text class="axis" x="42" y="174">Oldest</text><text class="axis" x="558" y="174">Latest</text><path class="line" d=""/><text class="empty" hidden x="220" y="90">No RSSI samples</text></svg><figcaption class="summary">No samples</figcaption></figure>
+<figure class="panel chart health"><h2>Block health history</h2><svg id="healthGraph" viewBox="0 0 640 180" role="img" aria-labelledby="healthTitle healthDesc"><title id="healthTitle">Rolling control-channel block health</title><desc id="healthDesc">Percentage of blocks without a CRC failure.</desc><path class="gridline" d="M42 14H598M42 84H598M42 154H598"/><text class="axis y-max" x="12" y="18">100%</text><text class="axis y-min" x="28" y="158">0%</text><text class="axis" x="42" y="174">Oldest</text><text class="axis" x="558" y="174">Latest</text><path class="line" d=""/><text class="empty" hidden x="200" y="90">No block samples</text></svg><figcaption class="summary">No samples</figcaption></figure>
+</section>
+</section>
+<details class="panel advanced-panel current-state-details">
+<summary>Control channel &amp; site identity</summary>
+<section class="grid" aria-label="Current P25T state">
+<div class="panel" data-help="Follower state shows whether the radio is hunting, holding the control channel, or following a voice call." tabindex="0"><h2>Follower state</h2><p class="state" data-field="state" data-format="state">—</p><div class="meta">Active: <span data-field="on" data-format="boolean">—</span></div></div>
+<div class="panel" data-help="The control channel is the site P25T network channel. Voice frequency is the granted call channel; zero means not tuned." tabindex="0"><h2>Control channel</h2><p class="readout" data-field="cc_hz" data-format="mhz">—</p><div class="meta">Channel <span data-field="cc" data-format="cc">—</span> · Voice <span data-field="voice_hz" data-format="mhz">—</span></div></div>
+<div class="panel" data-help="Core RSSI is received signal strength reported by the radio core in dBm. More negative values indicate a weaker signal." tabindex="0"><h2>Receive signal</h2><p class="readout" data-field="rssi_dbm" data-format="rssi">—</p><div class="meta">Core RSSI</div></div>
+<div class="panel wide"><h2>Current site and system</h2><dl class="ids">
+<div data-help="RFSS is the radio frequency subsystem identifier reported by the control channel; 255 means not heard." tabindex="0"><dt>RFSS</dt><dd data-field="rfss" data-format="site">—</dd></div><div data-help="Site identifies the P25T site within the RFSS; 255 means not heard." tabindex="0"><dt>Site</dt><dd data-field="site" data-format="site">—</dd></div>
+<div data-help="WACN identifies the wide-area P25 network; all-ones values mean not heard." tabindex="0"><dt>WACN</dt><dd data-field="wacn" data-format="wacn">—</dd></div><div data-help="System ID identifies the P25 system within the WACN." tabindex="0"><dt>System ID</dt><dd data-field="sysid" data-format="sysid">—</dd></div>
+<div data-help="NAC is the network access code used to select the P25 control channel." tabindex="0"><dt>NAC</dt><dd data-field="nac" data-format="nac">—</dd></div><div data-help="CRC health is the percentage of received control-channel blocks without a CRC failure." tabindex="0"><dt>CRC health</dt><dd data-field="crc_health" data-format="percent">—</dd></div>
+</dl></div>
+</section>
+</details>
+<section class="panel traffic-panel" aria-labelledby="traffic-title">
+<h2 id="traffic-title">Live traffic</h2>
+<p id="traffic-status" class="state" role="status" aria-live="polite">No active voice call</p>
+<dl class="ids traffic-fields">
+<div><dt>Target</dt><dd id="traffic-target">Not heard</dd></div><div><dt>Source</dt><dd id="traffic-source">Not heard</dd></div>
+<div><dt>Voice frequency</dt><dd id="traffic-voice">Not tuned</dd></div><div><dt>Site</dt><dd id="traffic-site">Not heard</dd></div>
+<div><dt>Encrypted</dt><dd id="traffic-enc">Unknown</dd></div>
+</dl>
+</section>
+<section class="panel voice-panel" aria-labelledby="voice-health-title">
+<div class="panel-heading"><h2 id="voice-health-title">Voice health</h2></div>
+<p id="voice-view-error" class="view-error" role="alert" hidden></p>
+<dl class="ids voice-fields">
+<div><dt>Codec built</dt><dd data-field="p25v.built" data-format="boolean">—</dd></div>
+<div><dt>Frames played</dt><dd data-field="p25v.frames">—</dd></div>
+<div><dt>Bad frames</dt><dd data-field="p25v.bad">—</dd></div>
+<div><dt>Concealed frames</dt><dd data-field="p25v.concealed">—</dd></div>
+<div><dt>Underruns</dt><dd data-field="p25v.underruns">—</dd></div>
+<div><dt>Overflows</dt><dd data-field="p25v.overflows">—</dd></div>
+<div><dt>Bit errors</dt><dd data-field="p25v.bit_errors">—</dd></div>
+<div><dt>Audio peak</dt><dd data-field="p25v.peak">—</dd></div>
+</dl>
+<details class="inline-details"><summary>Voice path diagnostics</summary><dl class="ids voice-fields">
+<div><dt>Frames in</dt><dd data-field="p25v.in">—</dd></div><div><dt>Voice calls</dt><dd data-field="p25v.calls">—</dd></div>
+<div><dt>Maximum queue</dt><dd data-field="p25v.queue_max">—</dd></div><div><dt>Last underrun at</dt><dd data-field="p25v.underrun_at">—</dd></div>
+<div><dt>TX frames</dt><dd data-field="p25v.tx_frames">—</dd></div><div><dt>TX encoded</dt><dd data-field="p25v.tx_encoded">—</dd></div>
+<div><dt>TX dropped</dt><dd data-field="p25v.tx_dropped">—</dd></div><div><dt>TX silent</dt><dd data-field="p25v.tx_silent">—</dd></div>
+<div><dt>TX mic peak</dt><dd data-field="p25v.tx_mic_peak">—</dd></div><div><dt>TX mic muted</dt><dd data-field="p25v.tx_mic_muted" data-format="boolean">—</dd></div>
+<div><dt>TX mic low (dB)</dt><dd data-field="p25v.tx_mic_low_db">—</dd></div>
+</dl></details>
+</section>
+<section class="panel engine-panel" aria-labelledby="engine-title">
+<div class="panel-heading"><h2 id="engine-title">P25 engine</h2></div>
+<p id="engine-view-error" class="view-error" role="alert" hidden></p>
+<dl class="ids engine-fields engine-primary">
+<div><dt>Engine on</dt><dd data-field="p25.on" data-format="boolean">—</dd></div><div><dt>Receiving</dt><dd data-field="p25.rx" data-format="boolean">—</dd></div>
+<div><dt>Audio played</dt><dd data-field="p25.played" data-format="boolean">—</dd></div>
+<div><dt>RX calls</dt><dd data-field="p25.rx_calls">—</dd></div><div><dt>Voice frames</dt><dd data-field="p25.voice">—</dd></div>
+<div><dt>Bad voice frames</dt><dd data-field="p25.voice_bad">—</dd></div>
+</dl>
+<details class="inline-details"><summary>Engine diagnostics</summary><dl class="ids engine-fields">
+<div><dt>Encrypted</dt><dd data-field="p25.enc" data-format="boolean">—</dd></div>
+<div><dt>Source unit</dt><dd data-field="p25.src">—</dd></div><div><dt>Destination</dt><dd data-field="p25.dst">—</dd></div>
+<div><dt>NAC</dt><dd data-field="p25.nac" data-format="nac">—</dd></div><div><dt>Running talkgroup</dt><dd data-field="p25.run.rx_tgid">—</dd></div>
+<div><dt>Units</dt><dd data-field="p25.units">—</dd></div>
+<div><dt>LC failures</dt><dd data-field="p25.lc_fail">—</dd></div><div><dt>ES failures</dt><dd data-field="p25.es_fail">—</dd></div>
+</dl></details>
+</section>
+<details class="panel advanced-panel" id="advanced-diagnostics">
+<summary>Advanced diagnostics, history &amp; bench</summary>
+<div class="advanced-content">
+<section class="panel traffic-panel" aria-labelledby="talkgroup-title">
+<h2 id="talkgroup-title">Talkgroup debug</h2>
+<div class="bench-controls" aria-label="Talkgroup watch controls">
+<label for="watch-tg">Watch TG (optional)</label>
+<input id="watch-tg" name="watch_tg" type="number" min="0" step="1" inputmode="numeric" placeholder="Any TG" aria-describedby="watch-tg-help">
+<span id="watch-tg-help" class="meta">Blank or 0 watches any talkgroup.</span>
+</div>
+<p id="talkgroup-status" class="state" role="status" aria-live="polite">ALL CLEAR</p>
+<dl class="ids traffic-fields">
+<div><dt>Current TG ID</dt><dd id="talkgroup-tg">Unknown</dd></div><div><dt>Call type</dt><dd id="talkgroup-type">None</dd></div>
+<div><dt>Source</dt><dd id="talkgroup-source">Unknown</dd></div><div><dt>Destination</dt><dd id="talkgroup-destination">Unknown</dd></div>
+<div><dt>Encryption</dt><dd id="talkgroup-encryption">Unknown</dd></div><div><dt>Voice frequency</dt><dd id="talkgroup-voice">Unknown</dd></div>
+<div><dt>Site</dt><dd id="talkgroup-site">Unknown</dd></div>
+</dl>
+</section>
+<details class="panel raw-panel" aria-labelledby="trunking-metadata-title">
+<summary id="trunking-metadata-title">Trunking metadata</summary>
+<p class="meta">Existing p25_trunk fields with expanded labels. Unknown means the field was not reported.</p>
+<div class="table-wrap" role="region" aria-label="Trunking metadata fields" tabindex="0">
+<table id="trunkingMetadata"><caption class="sr-only">Existing raw trunking, affiliation, and denial fields.</caption><thead><tr><th scope="col">Field</th><th scope="col">Raw key</th><th scope="col">Value</th></tr></thead><tbody></tbody></table>
+</div>
+</details>
+<section class="panel bench-panel" aria-labelledby="bench-title">
+<h2 id="bench-title">Roam Bench</h2>
+<p class="bench-warning"><strong>HOST MODEL / SYNTHETIC</strong> — scenario results are not live radio validation and do not validate RF roaming.</p>
+<p id="bench-bridge-notice" class="meta" hidden>Bridge required: open the dashboard through the local HTTP server to use capture, CSV, and scenario controls. Direct-file demo mode does not capture radio data.</p>
+<div class="bench-controls" aria-label="Local bench controls">
+<button id="bench-start" type="button">Start capture</button>
+<button id="bench-stop" type="button">Stop capture</button>
+<button id="bench-clear" type="button">Clear capture</button>
+<a id="bench-csv" href="/api/bench/capture.csv" download="p25t-roam-bench.csv">CSV download</a>
+</div>
+<p id="bench-status" role="status" aria-live="polite">Capture stopped · 0 samples</p>
+<dl class="ids bench-summary">
+<div><dt>Capture duration</dt><dd id="bench-duration">0:00</dd></div>
+<div><dt>Site changes</dt><dd id="bench-site-changes">0</dd></div>
+<div><dt>Minimum RSSI</dt><dd id="bench-min-rssi">—</dd></div>
+<div><dt>Maximum RSSI</dt><dd id="bench-max-rssi">—</dd></div>
+</dl>
+<div class="bench-controls">
+<label for="bench-scenario">Synthetic scenario</label>
+<select id="bench-scenario">
+<option value="weak_fresh">Weak anchor with fresh RSSI</option>
+<option value="stale_weak">Stale weak RSSI</option>
+<option value="insufficient_margin">Insufficient candidate margin</option>
+<option value="voice_active">Voice active</option>
+<option value="ptt_active">PTT active</option>
+<option value="unverified_candidate">Unverified candidate identity</option>
+</select>
+<label for="bench-threshold">Threshold (dBm)</label>
+<input id="bench-threshold" name="threshold_dbm" type="number" value="-105" step="any">
+<label for="bench-hysteresis">Hysteresis (dB)</label>
+<input id="bench-hysteresis" name="hysteresis_db" type="number" value="6" step="any">
+<button id="bench-run" type="button">Run scenario</button>
+</div>
+<div id="bench-result" class="bench-result" role="status" aria-live="polite">No scenario run. HOST MODEL / SYNTHETIC only.</div>
+</section>
+<section class="panel traffic-panel" aria-labelledby="traffic-history-title">
+<h2 id="traffic-history-title">Talkgroup history</h2>
+<div class="table-wrap" role="region" aria-label="Talkgroup call history" tabindex="0">
+<table id="trafficHistory"><caption class="sr-only">Recent P25T voice calls, newest first. The active call is included.</caption><thead><tr><th scope="col">Start</th><th scope="col">End</th><th scope="col">Duration</th><th scope="col">Target</th><th scope="col">Source</th><th scope="col">Voice channel</th><th scope="col">Site</th><th scope="col">Encrypted</th></tr></thead><tbody><tr><td colspan="8">No calls heard</td></tr></tbody></table>
+</div>
+</section>
+<section class="panel site-panel" aria-labelledby="site-history-title">
+<h2 id="site-history-title">Site history</h2>
+<div class="table-wrap" role="region" aria-label="P25T site history" tabindex="0">
+<table id="siteHistory"><caption class="sr-only">Recent P25T site and control-channel segments, newest first. The active segment is included.</caption><thead><tr><th scope="col">Start</th><th scope="col">End</th><th scope="col">Duration</th><th scope="col">Site and system</th><th scope="col">Control channel</th><th scope="col">RSSI</th></tr></thead><tbody><tr><td colspan="6">No site history</td></tr></tbody></table>
+</div>
+</section>
+<section class="panel" aria-labelledby="counters-title" style="margin-top:10px"><h2 id="counters-title">Control-channel blocks and counters</h2><dl class="counters">
+<div data-help="Control-channel blocks received by the follower." tabindex="0"><dt>Blocks</dt><dd data-field="blocks">—</dd></div><div data-help="Received blocks whose CRC check failed." tabindex="0"><dt>CRC failed</dt><dd data-field="crc_fail">—</dd></div><div data-help="Blocks accepted for processing despite a bad CRC; compare with CRC failed." tabindex="0"><dt>Taken with bad CRC</dt><dd data-field="crc_taken">—</dd></div><div data-help="Times the follower lost the control channel." tabindex="0"><dt>CC lost</dt><dd data-field="cc_lost">—</dd></div><div data-help="Times the follower started hunting for a system or control channel." tabindex="0"><dt>Hunts</dt><dd data-field="hunts">—</dd></div><div data-help="Fallback is reported after control-channel loss; a fallback channel may not be configured." tabindex="0"><dt>Fallback</dt><dd data-field="fallback">—</dd></div><div data-help="Times the follower rejected identity or status data for a different system." tabindex="0"><dt>Wrong system</dt><dd data-field="wrong_sys">—</dd></div><div data-help="Receiver retune requests made by the P25T follower." tabindex="0"><dt>Retunes</dt><dd data-field="retunes">—</dd></div><div data-help="Retune requests to frequencies the radio cannot receive; the follower returns to the control channel." tabindex="0"><dt>Untuned</dt><dd data-field="untuned">—</dd></div><div data-help="Units or calls the follower missed because the radio task was busy." tabindex="0"><dt>Skips</dt><dd data-field="skips">—</dd></div>
+</dl></section>
+<details class="panel raw-panel" aria-labelledby="raw-title">
+<summary id="raw-title">Raw debug-link data</summary>
+<p class="meta">Unmodified trunking, core, engine, and voice view fields. Values are shown as text.</p>
+<div class="table-wrap" role="region" aria-label="Raw debug-link fields" tabindex="0">
+<table id="rawData"><caption class="sr-only">Raw debug-link field names, keys, values, and source views.</caption><thead><tr><th scope="col">Field</th><th scope="col">Raw key</th><th scope="col">Raw value</th><th scope="col">Source</th></tr></thead><tbody><tr><td colspan="4">No raw data</td></tr></tbody></table>
+</div>
+</details>
+<section class="panel" aria-labelledby="events-title" style="margin-top:10px"><h2 id="events-title">Event timeline</h2><ol id="events"><li><span>No events</span></li></ol></section>
+</div>
+</details>
+</section>
+<section id="panel-captures" class="dashboard-tabpanel" role="tabpanel" aria-labelledby="tab-captures" hidden>
+<section class="panel capture-panel" aria-labelledby="captures-title">
+<h2 id="captures-title">Saved Firmware Captures</h2>
+<p class="meta">SQLite saves each stopped session. Compare only the same site and the same live/demo mode; a capture with site or firmware changes must be split first.</p>
+<p id="capture-notice" class="bench-warning" hidden>Open the dashboard through the local HTTP server to use saved captures. Direct-file demo data is never a live baseline.</p>
+<div class="bench-controls" aria-label="Capture metadata controls">
+<label for="capture-label">Label</label><input id="capture-label" name="label" type="text" placeholder="Firmware A at 002-16">
+<label for="capture-site">Site ID</label><input id="capture-site" name="site_id" type="text" placeholder="002-16">
+<label for="capture-notes">Notes</label><input id="capture-notes" name="notes" type="text" placeholder="Optional notes">
+<button id="capture-start" type="button">Start saved capture</button>
+<button id="capture-stop" type="button">Stop saved capture</button>
+<button id="capture-refresh" type="button">Refresh saved list</button>
+</div>
+<div class="bench-controls" aria-label="Continuous live capture controls">
+<label for="capture-continuous"><input id="capture-continuous" name="continuous" type="checkbox"> Continuous live capture</label>
+<button id="capture-finish-segment" type="button">Finish segment</button>
+</div>
+<p id="continuous-status" role="status" aria-live="polite">Continuous live capture off</p>
+<p class="meta">Live mode only. Continuous mode saves persistent segments and automatically starts a new segment when the known site or firmware identity changes. Finish segment starts the next segment without stopping live polling. Demo captures remain manual and separate.</p>
+<div class="bench-controls" aria-label="Firmware comparison controls">
+<label for="capture-baseline">Baseline</label><select id="capture-baseline"></select>
+<label for="capture-current">Current</label><select id="capture-current"></select>
+<button id="capture-compare" type="button">Compare selected</button>
+<a id="capture-detail-csv" href="#" download>Saved detail CSV</a>
+</div>
+<p id="capture-status" role="status" aria-live="polite">No saved captures loaded</p>
+<div class="table-wrap" role="region" aria-label="Saved capture list" tabindex="0">
+<table id="captureList" class="capture-table"><caption class="sr-only">Persistent live and demo capture sessions, newest first.</caption><thead><tr><th scope="col">ID</th><th scope="col">Label</th><th scope="col">Mode</th><th scope="col">Site</th><th scope="col">Firmware</th><th scope="col">Samples</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead><tbody><tr><td colspan="8">No saved captures</td></tr></tbody></table>
+</div>
+<pre id="capture-detail" class="bench-result">Select Detail to inspect saved metadata.</pre>
+<div id="capture-comparison" class="bench-result" role="status" aria-live="polite">Select a baseline and current capture, then compare.</div>
+<p class="capture-limitations">Counter comparisons do not assess subjective decoded audio quality. PCM audio capture is required for that assessment. External SDRTrunk reference counts are unavailable and are not fabricated.</p>
+</section>
+<section class="panel checklist-panel" aria-labelledby="sample-checklist-title">
+<h2 id="sample-checklist-title">Test sample checklist</h2>
+<p class="meta">Use this checklist while collecting and comparing samples. It stores only checklist progress, never radio data or demo data as a live baseline.</p>
+<ul id="sample-checklist" class="checklist">
+<li><label><input id="check-read-only" type="checkbox" data-checklist-item="read_only"> I used read-only operation with no TX or radio writes.</label></li>
+<li><label><input id="check-live-demo" type="checkbox" data-checklist-item="live_demo"> I identified whether each sample was live or demo data.</label></li>
+<li><label><input id="check-time-firmware" type="checkbox" data-checklist-item="time_firmware"> I recorded the date/time and firmware identity.</label></li>
+<li><label><input id="check-site-identity" type="checkbox" data-checklist-item="site_identity"> I recorded the expected and observed site identity.</label></li>
+<li><label><input id="check-conditions" type="checkbox" data-checklist-item="conditions"> I kept the duration and operating conditions consistent.</label></li>
+<li><label><input id="check-saved-capture" type="checkbox" data-checklist-item="saved_capture"> I started and stopped the capture and confirmed it was saved.</label></li>
+<li><label><input id="check-comparison-conditions" type="checkbox" data-checklist-item="comparison_conditions"> Before comparison, I used the same site and mode with no site or firmware changes.</label></li>
+<li><label><input id="check-review" type="checkbox" data-checklist-item="review"> I reviewed deltas/rates, missing samples, resets, and limitations, including no audio-quality claim and no fabricated p2_sync_misses or SDRTrunk values.</label></li>
+</ul>
+<div class="bench-controls"><button id="sample-checklist-reset" type="button">Reset checklist</button></div>
+<p id="sample-checklist-progress" role="status" aria-live="polite">0 of 8 checks complete</p>
+<p id="sample-checklist-storage" class="checklist-note">Checklist progress is saved in this browser when storage is available. No radio or demo data is stored.</p>
+</section>
+</section>
+<div class="footer">Updated: <span id="updated">—</span> · Read-only monitor. Missing values are shown as —, Not heard, or Unknown.</div>
+</main>
+<div id="helpTooltip" class="help-tooltip" role="tooltip" hidden></div>
+<script>
+"use strict";
+const states={0:"Off",1:"Hunting",2:"Control channel",3:"Voice channel"};
+const ROAM_SYNTHETIC_LABEL="HOST MODEL / SYNTHETIC - not live radio validation";
+const fields=[...document.querySelectorAll("[data-field]")];
+const p25Fields=["state","on","cc","cc_hz","voice_hz","rfss","site","wacn","sysid","nac","blocks","crc_fail","crc_taken","cc_lost","hunts","fallback","wrong_sys","retunes","untuned","skips","tg","src","dst","unit_call","enc"];
+const engineFields=["p25.on","p25.rx","p25.played","p25.enc","p25.src","p25.dst","p25.nac","p25.run.rx_tgid","p25.rx_calls","p25.units","p25.voice","p25.voice_bad","p25.lc_fail","p25.es_fail"];
+const voiceFields=["p25v.built","p25v.in","p25v.frames","p25v.bad","p25v.concealed","p25v.calls","p25v.underruns","p25v.underrun_at","p25v.overflows","p25v.bit_errors","p25v.queue_max","p25v.peak","p25v.tx_frames","p25v.tx_encoded","p25v.tx_dropped","p25v.tx_silent","p25v.tx_mic_peak","p25v.tx_mic_muted","p25v.tx_mic_low_db"];
+const siteFields=["rfss","site","wacn","sysid","nac","cc","cc_hz"];
+const siteUnknown={rfss:[255],site:[255],wacn:[0xFFFFFF,0xFFFFFFFF],sysid:[0xFFFF],nac:[0xFFF],cc:[255],cc_hz:[0]};
+const rawLabels={state:"Follower state",on:"Follower active",cc:"Control-channel number",cc_hz:"Control-channel frequency (Hz)",voice_hz:"Voice frequency (Hz)",rfss:"RFSS",site:"Site",wacn:"WACN",sysid:"System ID",nac:"NAC",blocks:"Control-channel blocks",crc_fail:"Blocks with failed CRC",crc_taken:"Blocks taken with bad CRC",cc_lost:"Control-channel losses",hunts:"System hunts",fallback:"Fallback active",wrong_sys:"Wrong-system detections",retunes:"Receiver retunes requested",untuned:"Retunes to unusable frequencies",skips:"Units or calls skipped",tg:"Talkgroup",src:"Source unit",dst:"Destination",unit_call:"Unit call",enc:"Encrypted",rssi_dbm:"Core RSSI (dBm)"};
+Object.assign(rawLabels,{
+ "p25.on":"P25 engine on","p25.rx":"P25 engine receiving","p25.played":"P25 audio played","p25.enc":"P25 engine encrypted","p25.src":"P25 engine source","p25.dst":"P25 engine destination","p25.nac":"P25 engine NAC","p25.run.rx_tgid":"Running talkgroup","p25.rx_calls":"P25 RX calls","p25.units":"P25 units","p25.voice":"P25 voice frames","p25.voice_bad":"P25 bad voice frames","p25.lc_fail":"P25 LC failures","p25.es_fail":"P25 ES failures",
+ "p25v.built":"Voice codec built","p25v.in":"Voice frames in","p25v.frames":"Voice frames played","p25v.bad":"Bad voice frames","p25v.concealed":"Concealed voice frames","p25v.calls":"Voice calls","p25v.underruns":"Voice underruns","p25v.underrun_at":"Last underrun at","p25v.overflows":"Voice overflows","p25v.bit_errors":"Voice bit errors","p25v.queue_max":"Maximum voice queue","p25v.peak":"Voice audio peak","p25v.tx_frames":"TX voice frames","p25v.tx_encoded":"TX encoded frames","p25v.tx_dropped":"TX dropped frames","p25v.tx_silent":"TX silent frames","p25v.tx_mic_peak":"TX microphone peak","p25v.tx_mic_muted":"TX microphone muted","p25v.tx_mic_low_db":"TX microphone low (dB)"
+});
+const trunkingMetadata=[
+ ["refused","Last refused-grant reason"],["refused_tg","Refused talkgroup"],["wrong_call","Wrong-call detections"],
+ ["grants","Voice grants received"],["follows","Grants followed"],["enc_skip","Encrypted grants skipped"],
+ ["mfr","Multi-block frame receptions (MFR)"],["mbt","Multi-block trunking PDUs (MBT)"],["mbt_op","Last multi-block trunking opcode"],["pdu_other","Other multi-block PDU bodies"],
+ ["reg","Registration and affiliation state"],["req","Voice request state"],["aff_tg","Affiliated talkgroup"],
+ ["deny_svc","Last denied request opcode"],["deny_reason","Last denial reason"],["reg_tx","Registration transmissions"],["reg_ok","Registration responses received"],
+ ["aff_tx","Affiliation transmissions"],["aff_ok","Affiliation responses received"],["req_tx","Voice request transmissions"],["req_grant","Voice requests granted"],
+ ["denials","Denials sent"],["queued","Voice requests queued"],["timeouts","Request timeouts"],["send_fail","Transmission failures"],["inb_busy","Inbound-busy suppressions"]
+];
+trunkingMetadata.forEach(item=>{rawLabels[item[0]]=item[1];});
+const demoMetadata={refused:0,refused_tg:0,wrong_call:0,grants:12,follows:10,enc_skip:0,mfr:4,mbt:2,mbt_op:0,pdu_other:0,reg:4,req:0,aff_tg:200,deny_svc:255,deny_reason:0,reg_tx:1,reg_ok:1,aff_tx:1,aff_ok:1,req_tx:0,req_grant:0,denials:0,queued:0,timeouts:0,send_fail:0,inb_busy:0};
+let pollTimer=null;
+let lastDashboard=null;
+function present(v){return v!==null&&v!==undefined&&v!=="";}
+function number(v){return typeof v==="number"&&Number.isFinite(v)?v:null;}
+function hex(v,digits,unknown){return !present(v)||unknown.includes(Number(v))?"Not heard":"0x"+Number(v).toString(16).toUpperCase().padStart(digits,"0");}
+function formatField(el,v,s){
+ const kind=el.dataset.format||"integer";
+ if(!present(v))return "—";
+ if(kind==="state")return states[Number(v)]||"Unknown ("+v+")";
+ if(kind==="boolean")return Number(v)===1?"Yes":Number(v)===0?"No":String(v);
+ if(kind==="cc")return Number(v)===255?"Not assigned":String(v);
+ if(kind==="site")return Number(v)===255?"Not heard":String(v);
+ if(kind==="wacn")return hex(v,5,[0xFFFFFF,0xFFFFFFFF]);
+ if(kind==="sysid")return hex(v,3,[0xFFFF]);
+ if(kind==="nac")return hex(v,3,[0xFFF]);
+ if(kind==="mhz"){const hz=Number(v);return !hz?"Not tuned":(hz/1e6).toFixed(5)+" MHz";}
+ if(kind==="rssi"){const n=Number(v);return Number.isFinite(n)?n+" dBm":"—";}
+ if(kind==="percent"){const n=Number(v);return Number.isFinite(n)?n.toFixed(1)+"%":"—";}
+ return String(v);
+}
+function formatTarget(call){
+ if(!call)return "Not heard";
+ if(call.target_type==="group")return present(call.target)&&Number(call.target)!==0?"Talkgroup "+call.target:"Talkgroup not heard";
+ if(call.target_type==="unit")return present(call.target)&&Number(call.target)!==0?"Unit "+call.target:"Unit not heard";
+ return "Unknown target";
+}
+function formatSource(src){return !present(src)||Number(src)===0?"Not heard":String(src);}
+function formatVoice(hz){const n=Number(hz);return !present(hz)||!Number.isFinite(n)||!n?"Not tuned":(n/1e6).toFixed(5)+" MHz";}
+function formatSite(call){
+ if(!call)return "Not heard";
+ const site=present(call.site)&&Number(call.site)!==255?"Site "+call.site:"Site not heard";
+ const rfss=present(call.rfss)&&Number(call.rfss)!==255?" · RFSS "+call.rfss:"";
+ return site+rfss;
+}
+function siteValue(s,key){
+ if(!present(s[key]))return null;
+ const value=Number(s[key]);
+ if(!Number.isFinite(value)||siteUnknown[key].includes(value))return null;
+ return value;
+}
+function siteIdentity(s,previous){const identity={};siteFields.forEach(key=>{const value=siteValue(s,key);identity[key]=value===null&&previous?previous[key]:value;});return identity;}
+function siteKnown(identity){return siteFields.some(key=>identity[key]!==null);}
+function siteKey(identity){return JSON.stringify(identity);}
+function formatHexValue(v,digits,unknown){return !present(v)?"—":hex(v,digits,unknown);}
+function formatSiteEntry(entry){
+ const parts=[];
+ if(present(entry.rfss)&&Number(entry.rfss)!==255)parts.push("RFSS "+entry.rfss);
+ if(present(entry.site)&&Number(entry.site)!==255)parts.push("Site "+entry.site);
+ const wacn=formatHexValue(entry.wacn,5,[0xFFFFFF,0xFFFFFFFF]);if(wacn!=="—"&&wacn!=="Not heard")parts.push("WACN "+wacn);
+ const sysid=formatHexValue(entry.sysid,3,[0xFFFF]);if(sysid!=="—"&&sysid!=="Not heard")parts.push("System ID "+sysid);
+ const nac=formatHexValue(entry.nac,3,[0xFFF]);if(nac!=="—"&&nac!=="Not heard")parts.push("NAC "+nac);
+ return parts.length?parts.join(" · "):"Unknown";
+}
+function formatControlEntry(entry){
+ const parts=[];
+ if(present(entry.cc)&&Number(entry.cc)!==255)parts.push("Channel "+entry.cc);
+ if(present(entry.cc_hz)&&Number(entry.cc_hz)!==0)parts.push((Number(entry.cc_hz)/1e6).toFixed(5)+" MHz");
+ return parts.length?parts.join(" · "):"Unknown";
+}
+function siteLabel(identity){return siteKnown(identity)?formatSiteEntry(identity)+" · "+formatControlEntry(identity):"unknown";}
+function formatEncrypted(enc){return !present(enc)?"Unknown":Number(enc)===1?"Yes":Number(enc)===0?"No":"Unknown";}
+function activeTalkgroupTarget(call){
+ if(!call||call.active===false)return null;
+ const value=Number(call.target);
+ if(!present(call.target)||!Number.isFinite(value)||value<=0)return null;
+ return call.target_type==="group"||call.target_type==="unit"?value:null;
+}
+function normalizeWatchTg(value){
+ if(value===null||value===undefined||String(value).trim()==="")return null;
+ const watched=Number(value);
+ return Number.isFinite(watched)&&Number.isInteger(watched)&&watched>0?watched:null;
+}
+function watchTalkgroup(){return normalizeWatchTg(document.getElementById("watch-tg").value);}
+function talkgroupStatus(call,watch){
+ const target=activeTalkgroupTarget(call);if(target===null)return "ALL CLEAR";
+ if(Number(call.enc)===1)return "ENCRYPTED";
+ const watched=normalizeWatchTg(watch);
+ if(call.target_type==="group"&&watched!==null)return target===watched?"WATCHED TG":"OTHER TG";
+ if(call.target_type==="unit")return "UNIT CALL";
+ return "ACTIVE TG";
+}
+function talkgroupCallType(call){
+ if(activeTalkgroupTarget(call)===null)return "None";
+ return call.target_type==="group"?"Group":call.target_type==="unit"?"Unit":"Unknown";
+}
+function formatDebugId(value){
+ if(!present(value))return "Unknown";
+ const numberValue=Number(value);if(!Number.isFinite(numberValue))return String(value);
+ return numberValue===0?"None":String(value);
+}
+function formatPanelVoice(hz){return !present(hz)?"Unknown":formatVoice(hz);}
+function formatPanelSite(site){return !present(site)?"Unknown":formatSite({site});}
+function renderTalkgroup(data){
+ const active=data.mode!=="disconnected",state=active?(data.state||{}):{},call=active?data.traffic:null,view=call&&call.active!==false?call:state;
+ const status=talkgroupStatus(call,watchTalkgroup());
+ document.getElementById("talkgroup-status").textContent=status;
+ document.getElementById("talkgroup-tg").textContent=formatDebugId(view.tg);
+ document.getElementById("talkgroup-type").textContent=talkgroupCallType(call);
+ document.getElementById("talkgroup-source").textContent=formatDebugId(view.src);
+ document.getElementById("talkgroup-destination").textContent=formatDebugId(view.dst);
+ document.getElementById("talkgroup-encryption").textContent=formatEncrypted(view.enc);
+ document.getElementById("talkgroup-voice").textContent=formatPanelVoice(view.voice_hz);
+ document.getElementById("talkgroup-site").textContent=formatPanelSite(view.site);
+}
+function formatTime(t){return present(t)&&Number.isFinite(Number(t))?new Date(Number(t)*1000).toLocaleString():"—";}
+function formatDuration(seconds){
+ const n=Number(seconds);if(!present(seconds)||!Number.isFinite(n))return "Unknown";
+ const total=Math.max(0,Math.floor(n)),hours=Math.floor(total/3600),minutes=Math.floor(total%3600/60),secs=total%60;
+ return (hours?hours+":"+String(minutes).padStart(2,"0"):String(minutes))+":"+String(secs).padStart(2,"0");
+}
+function renderTraffic(call){
+ const status=document.getElementById("traffic-status");
+ status.textContent=call?"Active voice call":"No active voice call";
+ document.getElementById("traffic-target").textContent=formatTarget(call);
+ document.getElementById("traffic-source").textContent=call?formatSource(call.src):"Not heard";
+ document.getElementById("traffic-voice").textContent=call?formatVoice(call.voice_hz):"Not tuned";
+ document.getElementById("traffic-site").textContent=formatSite(call);
+ document.getElementById("traffic-enc").textContent=call?formatEncrypted(call.enc):"Unknown";
+ document.getElementById("overview-voice").textContent=call?formatVoice(call.voice_hz):"Not tuned";
+ document.getElementById("overview-talkgroup").textContent=call&&call.target_type==="group"?formatTarget(call):"Talkgroup not heard";
+ document.getElementById("overview-call-target").textContent=call?formatTarget(call):"No active call";
+ document.getElementById("overview-source-unit").textContent=call?formatSource(call.src):"Not heard";
+}
+function renderTrafficHistory(entries){
+ const body=document.querySelector("#trafficHistory tbody");body.replaceChildren();
+ if(!entries.length){const row=document.createElement("tr"),cell=document.createElement("td");cell.colSpan=8;cell.textContent="No calls heard";row.append(cell);body.append(row);return;}
+ entries.forEach(call=>{
+  const row=document.createElement("tr");if(call.active)row.className="active";
+  const values=[formatTime(call.start),call.active?"Active":formatTime(call.end),formatDuration(call.duration),formatTarget(call),formatSource(call.src),formatVoice(call.voice_hz),formatSite(call),formatEncrypted(call.enc)];
+  values.forEach(value=>{const cell=document.createElement("td");cell.textContent=value;row.append(cell);});body.append(row);
+ });
+}
+function renderSiteHistory(entries){
+ const body=document.querySelector("#siteHistory tbody");body.replaceChildren();
+ if(!entries.length){const row=document.createElement("tr"),cell=document.createElement("td");cell.colSpan=6;cell.textContent="No site history";row.append(cell);body.append(row);return;}
+ entries.forEach(entry=>{
+  const row=document.createElement("tr");if(entry.active)row.className="active";
+  const values=[formatTime(entry.start),entry.active?"Active":formatTime(entry.end),formatDuration(entry.duration),formatSiteEntry(entry),formatControlEntry(entry),present(entry.rssi_dbm)?entry.rssi_dbm+" dBm":"—"];
+  values.forEach(value=>{const cell=document.createElement("td");cell.textContent=value;row.append(cell);});body.append(row);
+ });
+}
+function renderBench(bench,mode){
+ const directFile=location.protocol==="file:",unavailable=directFile||!bench||mode==="disconnected"||bench.bridge_required===true;
+ const b=bench||{active:false,count:0,duration:0,samples:[],summary:{},scenarios:[],last_result:null};
+ const summary=b.summary||{};
+ document.getElementById("bench-bridge-notice").hidden=!unavailable;
+ document.getElementById("bench-status").textContent=unavailable?"Bridge required; live/demo capture is unavailable in this view.":(b.active?"Capturing":"Capture stopped")+" · "+(b.count||0)+" samples · "+(b.mode||mode||"live")+" mode";
+ document.getElementById("bench-duration").textContent=formatDuration(b.duration||0);
+ document.getElementById("bench-site-changes").textContent=present(summary.site_changes)?summary.site_changes:"0";
+ document.getElementById("bench-min-rssi").textContent=present(summary.min_rssi_dbm)?summary.min_rssi_dbm+" dBm":"—";
+ document.getElementById("bench-max-rssi").textContent=present(summary.max_rssi_dbm)?summary.max_rssi_dbm+" dBm":"—";
+ ["bench-start","bench-stop","bench-clear","bench-run","bench-scenario","bench-threshold","bench-hysteresis"].forEach(id=>{document.getElementById(id).disabled=unavailable;});
+ const csv=document.getElementById("bench-csv");
+ if(unavailable){csv.removeAttribute("href");csv.setAttribute("aria-disabled","true");}else{csv.setAttribute("href","/api/bench/capture.csv");csv.removeAttribute("aria-disabled");}
+ const select=document.getElementById("bench-scenario"),selected=select.value;
+ if(Array.isArray(b.scenarios)&&b.scenarios.length){const current=select.value;select.replaceChildren();b.scenarios.forEach(item=>{const option=document.createElement("option");option.value=item.id;option.textContent=item.label;select.append(option);});if([...select.options].some(option=>option.value===current))select.value=current;else if([...select.options].some(option=>option.value===selected))select.value=selected;}
+ const result=document.getElementById("bench-result"),last=b.last_result;
+ result.className="bench-result";
+ if(last){result.classList.add(last.passed?"pass":"fail");result.textContent=ROAM_SYNTHETIC_LABEL+"\n"+last.scenario_label+": "+last.observed+" · "+(last.passed?"PASS":"FAIL")+"\nExpected: "+last.expected+"\nObserved: "+last.observed+"\n"+last.reason+"\nThreshold: "+last.threshold_dbm+" dBm; hysteresis: "+last.hysteresis_db+" dB; weak persistence: "+last.weak_persistence_s+" s; freshness: "+last.freshness_s+" s";}
+ else result.textContent="No scenario run. HOST MODEL / SYNTHETIC only.";
+}
+async function benchPost(action,body){
+ const result=document.getElementById("bench-result");result.className="bench-result";result.textContent="Running local bench request…";
+ try{
+  const response=await fetch("/api/bench/"+action,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body||{})});
+  if(!response.ok)throw new Error("HTTP "+response.status);
+  const payload=await response.json();
+  const stateResponse=await fetch("/api/state",{cache:"no-store"});if(!stateResponse.ok)throw new Error("HTTP "+stateResponse.status);
+  render(await stateResponse.json());
+ }catch(error){result.className="bench-result fail";result.textContent="Local bench request failed: "+error.message;}
+}
+function setupBench(){
+ document.getElementById("bench-start").addEventListener("click",()=>benchPost("start"));
+ document.getElementById("bench-stop").addEventListener("click",()=>benchPost("stop"));
+ document.getElementById("bench-clear").addEventListener("click",()=>benchPost("clear"));
+ document.getElementById("bench-run").addEventListener("click",()=>benchPost("scenario",{scenario:document.getElementById("bench-scenario").value,threshold_dbm:document.getElementById("bench-threshold").valueAsNumber,hysteresis_db:document.getElementById("bench-hysteresis").valueAsNumber}));
+}
+let savedCaptures=[];
+let savedCaptureSignature=null;
+function captureMode(){return lastDashboard&&["live","demo"].includes(lastDashboard.mode)?lastDashboard.mode:null;}
+function captureMetadata(){return{label:document.getElementById("capture-label").value,site_id:document.getElementById("capture-site").value,notes:document.getElementById("capture-notes").value,mode:captureMode()};}
+function fillCaptureSelect(id,selected){
+ const select=document.getElementById(id),previous=selected||select.value;select.replaceChildren();
+ savedCaptures.forEach(item=>{const option=document.createElement("option");option.value=String(item.id);option.textContent="#"+item.id+" "+item.label+" · "+item.mode+" · "+(item.site_id||"unknown site");select.append(option);});
+ if([...select.options].some(option=>option.value===String(previous)))select.value=String(previous);
+}
+function renderCaptureList(){
+ const body=document.querySelector("#captureList tbody");body.replaceChildren();
+ if(!savedCaptures.length){const row=document.createElement("tr"),cell=document.createElement("td");cell.colSpan=8;cell.textContent="No saved captures";row.append(cell);body.append(row);return;}
+ savedCaptures.forEach(item=>{
+  const row=document.createElement("tr"),values=[item.id,item.label,item.mode,item.site_id||"unknown",(item.firmware_identity||"unknown")+(item.firmware_version?" / "+item.firmware_version:""),item.sample_count,item.status+(item.interrupted?" · interrupted":"")];
+  values.forEach(value=>{const cell=document.createElement("td");cell.textContent=value;row.append(cell);});
+  const actions=document.createElement("td"),detail=document.createElement("button"),csv=document.createElement("a");
+  detail.type="button";detail.textContent="Detail";detail.addEventListener("click",()=>showCaptureDetail(item.id));
+  csv.href="/api/captures/"+item.id+"/csv";csv.download="p25t-capture-"+item.id+".csv";csv.textContent="CSV";
+  actions.append(detail,csv);row.append(actions);body.append(row);
+ });
+}
+async function refreshCaptures(){
+ if(location.protocol==="file:"){document.getElementById("capture-notice").hidden=false;return;}
+ try{
+  const response=await fetch("/api/captures",{cache:"no-store"});if(!response.ok)throw new Error("HTTP "+response.status);
+  const payload=await response.json(),baseline=document.getElementById("capture-baseline").value,current=document.getElementById("capture-current").value;
+  savedCaptures=Array.isArray(payload.captures)?payload.captures:[];
+  fillCaptureSelect("capture-baseline",baseline);fillCaptureSelect("capture-current",current);
+  if(savedCaptures.length>1&&!current)document.getElementById("capture-current").selectedIndex=1;
+  renderCaptureList();document.getElementById("capture-status").textContent=savedCaptures.length+" saved captures · live and demo sessions remain separate";
+ }catch(error){document.getElementById("capture-status").textContent="Saved capture list unavailable: "+error.message;}
+}
+function syncSavedCaptures(captures){
+ if(!Array.isArray(captures))return;
+ const signature=JSON.stringify(captures.map(item=>[item.id,item.status]));
+ if(signature===savedCaptureSignature)return;
+ savedCaptureSignature=signature;savedCaptures=captures;
+ const baseline=document.getElementById("capture-baseline").value,current=document.getElementById("capture-current").value;
+ fillCaptureSelect("capture-baseline",baseline);fillCaptureSelect("capture-current",current);renderCaptureList();
+}
+function renderContinuous(data,mode){
+ const continuous=data.continuous_capture||{enabled:false,active:false,capture_id:null,sample_count:0};
+ const checkbox=document.getElementById("capture-continuous"),finish=document.getElementById("capture-finish-segment");
+ checkbox.checked=!!continuous.enabled;checkbox.disabled=location.protocol==="file:"||mode!=="live";
+ finish.disabled=checkbox.disabled||!continuous.enabled;
+ let text="Continuous live capture off";
+ if(continuous.enabled){
+  if(mode==="demo")text="Continuous live capture enabled; paused in demo mode";
+  else if(continuous.active)text="Continuous live capture on · segment #"+continuous.capture_id+" · "+(continuous.sample_count||0)+" samples";
+  else text="Continuous live capture enabled; waiting for live data";
+ }
+ document.getElementById("continuous-status").textContent=text;
+}
+async function continuousPost(action,enabled){
+ const status=document.getElementById("continuous-status");status.textContent="Updating continuous capture…";
+ try{
+  const path=action==="finish"?"/api/captures/continuous/finish":"/api/captures/continuous";
+  const body=action==="finish"?{}:{enabled:enabled};
+  const response=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  if(!response.ok)throw new Error("HTTP "+response.status+": "+await response.text());
+  const payload=await response.json();await refreshCaptures();
+  const stateResponse=await fetch("/api/state",{cache:"no-store"});if(stateResponse.ok)render(await stateResponse.json());
+ }catch(error){status.textContent="Continuous capture request failed: "+error.message;if(lastDashboard)renderContinuous(lastDashboard,lastDashboard.mode);}
+}
+async function capturePost(action){
+ const status=document.getElementById("capture-status");status.textContent="Saving capture…";
+ try{
+  const response=await fetch("/api/captures/"+action,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(captureMetadata())});
+  if(!response.ok)throw new Error("HTTP "+response.status+": "+await response.text());
+  await refreshCaptures();status.textContent="Capture "+action+" completed; saved list refreshed.";
+ }catch(error){status.textContent="Capture request failed: "+error.message;}
+}
+async function showCaptureDetail(id){
+ try{
+  const response=await fetch("/api/captures/"+id,{cache:"no-store"});if(!response.ok)throw new Error("HTTP "+response.status);
+  const payload=await response.json(),capture=payload.capture,metadata=Object.assign({},capture);delete metadata.samples;
+  document.getElementById("capture-detail").textContent=JSON.stringify(metadata,null,2)+"\nSaved samples: "+capture.sample_count+" (use CSV for all samples).";
+  const csv=document.getElementById("capture-detail-csv");csv.href="/api/captures/"+id+"/csv";csv.download="p25t-capture-"+id+".csv";
+ }catch(error){document.getElementById("capture-detail").textContent="Detail unavailable: "+error.message;}
+}
+function comparisonValue(value){return value===null||value===undefined?"Missing":String(value);}
+function renderComparison(result){
+ const panel=document.getElementById("capture-comparison");panel.replaceChildren();
+ const verdict=document.createElement("p");verdict.className="capture-verdict "+result.verdict;verdict.textContent=result.verdict.toUpperCase()+" · score "+result.score+" (range -100 to +100)";panel.append(verdict);
+ const reason=document.createElement("p");reason.textContent=result.verdict_reason+" Coverage: "+Math.round(result.score_coverage*100)+"%.";panel.append(reason);
+ const formula=document.createElement("p");formula.className="meta";formula.textContent=result.score_formula;panel.append(formula);
+ const wrap=document.createElement("div"),table=document.createElement("table"),head=document.createElement("thead"),headRow=document.createElement("tr"),body=document.createElement("tbody");
+ ["Metric","Baseline","Current","Delta","Result","Reason"].forEach(text=>{const cell=document.createElement("th");cell.textContent=text;headRow.append(cell);});head.append(headRow);table.append(head);
+ result.metrics.forEach(metric=>{const row=document.createElement("tr"),values=[metric.label,comparisonValue(metric.baseline),comparisonValue(metric.current),comparisonValue(metric.delta),metric.outcome,metric.reason];values.forEach(value=>{const cell=document.createElement("td");cell.textContent=value;row.append(cell);});body.append(row);});
+ table.append(body);wrap.className="table-wrap";wrap.append(table);panel.append(wrap);
+ const limits=document.createElement("p");limits.className="capture-limitations";limits.textContent=result.limitations.join(" ");panel.append(limits);
+}
+async function compareSavedCaptures(){
+ const baseline=document.getElementById("capture-baseline").value,current=document.getElementById("capture-current").value,panel=document.getElementById("capture-comparison");
+ if(!baseline||!current){panel.textContent="Select both a baseline and a current capture.";return;}
+ panel.textContent="Comparing saved captures…";
+ try{
+  const response=await fetch("/api/captures/compare?baseline_id="+encodeURIComponent(baseline)+"&current_id="+encodeURIComponent(current),{cache:"no-store"});
+  if(!response.ok)throw new Error("HTTP "+response.status+": "+await response.text());renderComparison(await response.json());
+ }catch(error){panel.textContent="Comparison rejected or unavailable: "+error.message;}
+}
+function setupCaptures(){
+ const direct=location.protocol==="file:";document.getElementById("capture-notice").hidden=!direct;
+ ["capture-start","capture-stop","capture-refresh","capture-compare","capture-continuous","capture-finish-segment"].forEach(id=>{document.getElementById(id).disabled=direct;});
+ document.getElementById("capture-start").addEventListener("click",()=>capturePost("start"));
+ document.getElementById("capture-stop").addEventListener("click",()=>capturePost("stop"));
+ document.getElementById("capture-refresh").addEventListener("click",refreshCaptures);
+ document.getElementById("capture-compare").addEventListener("click",compareSavedCaptures);
+ document.getElementById("capture-continuous").addEventListener("change",event=>continuousPost("continuous",event.target.checked));
+ document.getElementById("capture-finish-segment").addEventListener("click",()=>continuousPost("finish"));
+ refreshCaptures();
+}
+function drawGraph(id,points,health){
+ const svg=document.getElementById(id),path=svg.querySelector(".line"),empty=svg.querySelector(".empty"),summary=svg.parentElement.querySelector(".summary");
+ const valid=points.filter(p=>number(p.y)!==null),values=valid.map(p=>Number(p.y));
+ if(!values.length){path.setAttribute("d","");empty.removeAttribute("hidden");summary.textContent="No samples";return;}
+ empty.setAttribute("hidden","");
+ let lo=health?0:Math.min(...values),hi=health?100:Math.max(...values);
+ if(!health){const pad=hi===lo?3:(hi-lo)*.15;lo-=pad;hi+=pad;}
+ const x=i=>valid.length===1?320:42+i*556/(valid.length-1);
+ const y=v=>14+(hi-v)*140/(hi-lo||1);
+ path.setAttribute("d",valid.map((p,i)=>(i?"L":"M")+x(i).toFixed(1)+" "+y(Number(p.y)).toFixed(1)).join(" "));
+ svg.querySelector(".y-max").textContent=health?"100%":hi.toFixed(0)+" dBm";
+ svg.querySelector(".y-min").textContent=health?"0%":lo.toFixed(0)+" dBm";
+ const latest=values[values.length-1];summary.textContent=values.length+" samples · latest "+(health?latest.toFixed(1)+"%":latest+" dBm");
+}
+function renderEvents(events){
+ const list=document.getElementById("events");list.replaceChildren();
+ if(!events||!events.length){const li=document.createElement("li"),span=document.createElement("span");span.textContent="No events";li.append(span);list.append(li);return;}
+ events.forEach(event=>{const li=document.createElement("li"),time=document.createElement("time"),text=document.createElement("span");time.dateTime=new Date(event.t*1000).toISOString();time.textContent=new Date(event.t*1000).toLocaleTimeString();text.textContent=event.message;li.append(time,text);list.append(li);});
+}
+function rawLabel(key){
+ const short=key.startsWith("p25t.")?key.slice(5):key;
+ return rawLabels[short]||short.replace(/_/g," ").replace(/\b\w/g,letter=>letter.toUpperCase());
+}
+function rawValue(value){
+ if(value===null||value===undefined)return "Missing";
+ if(typeof value==="object"){try{return JSON.stringify(value);}catch(e){return String(value);}}
+ return String(value);
+}
+function renderRaw(data,active){
+ const body=document.querySelector("#rawData tbody");body.replaceChildren();
+ if(!active){const row=document.createElement("tr"),cell=document.createElement("td");cell.colSpan=4;cell.textContent="Disconnected; raw debug-link data unavailable.";row.append(cell);body.append(row);return;}
+ const raw=data.raw_data||{},rows=[];
+ ["p25_trunk","core","p25","p25_voice","p25v","engine","voice"].forEach(section=>{
+  const values=raw[section];
+  if(!values||typeof values!=="object")return;
+  Object.keys(values).forEach(key=>rows.push({section,key,value:values[key]}));
+ });
+ if(!rows.length){const row=document.createElement("tr"),cell=document.createElement("td");cell.colSpan=4;cell.textContent="No raw debug-link fields reported.";row.append(cell);body.append(row);return;}
+ rows.forEach(item=>{
+  const row=document.createElement("tr");
+  [rawLabel(item.key),item.key,rawValue(item.value),item.section].forEach(value=>{const cell=document.createElement("td");cell.textContent=value;row.append(cell);});body.append(row);
+ });
+}
+function renderTrunkingMetadata(data,active){
+ const body=document.querySelector("#trunkingMetadata tbody");body.replaceChildren();
+ const raw=active&&data.raw_data&&data.raw_data.p25_trunk?data.raw_data.p25_trunk:{};
+ trunkingMetadata.forEach(item=>{
+  const key="p25t."+item[0],value=present(raw[key])?rawValue(raw[key]):"Unknown",row=document.createElement("tr");
+  [item[1],key,value].forEach(text=>{const cell=document.createElement("td");cell.textContent=text;row.append(cell);});body.append(row);
+ });
+}
+function setupHelp(){
+ const tooltip=document.getElementById("helpTooltip");
+ function hide(el){if(document.activeElement!==el&&!el.matches(":hover")){tooltip.hidden=true;el.removeAttribute("aria-describedby");}}
+ document.querySelectorAll("[data-help]").forEach(el=>{
+  el.setAttribute("tabindex","0");
+  function show(){tooltip.textContent=el.dataset.help;tooltip.hidden=false;el.setAttribute("aria-describedby","helpTooltip");const rect=el.getBoundingClientRect();tooltip.style.left=Math.max(8,Math.min(rect.left,window.innerWidth-336))+"px";tooltip.style.top=Math.min(rect.bottom+8,window.innerHeight-100)+"px";}
+  el.addEventListener("mouseenter",show);el.addEventListener("mouseleave",()=>hide(el));el.addEventListener("focus",show);el.addEventListener("blur",()=>hide(el));el.addEventListener("keydown",event=>{if(event.key==="Escape"){tooltip.hidden=true;el.blur();}});
+ });
+}
+function rawFieldValue(data,key,state){
+ if(state){if(key.startsWith("p25v.")&&present(snapshotViewError(data,state,"voice")))return null;if(key.startsWith("p25.")&&present(snapshotViewError(data,state,"engine")))return null;}
+ const raw=data.raw_data||{},sections=key.startsWith("p25v.")?["p25_voice","p25v","voice","p25"]:key.startsWith("p25.")?["p25","engine"]:[];
+ for(const section of sections){const values=raw[section];if(values&&present(values[key]))return values[key];}
+ return null;
+}
+function snapshotViewError(data,state,kind){
+ const errors=Object.assign({},data.view_errors||{},state.view_errors||{}),stateKey=kind==="voice"?"voice_view_error":"engine_view_error";
+ if(present(state[stateKey]))return state[stateKey];
+ const keys=kind==="voice"?["p25_voice","voice","p25v","voice_view_error"]:["p25","engine","engine_view_error"];
+ for(const key of keys)if(present(errors[key]))return errors[key];
+ return null;
+}
+function setViewError(id,error,label){
+ const element=document.getElementById(id),visible=present(error);element.hidden=!visible;
+ element.textContent=visible?label+": "+(typeof error==="object"?JSON.stringify(error):error):"";
+}
+function renderViewHealth(data,state,active){
+ const voiceError=snapshotViewError(data,state,"voice"),engineError=snapshotViewError(data,state,"engine");
+ setViewError("voice-view-error",voiceError,"Voice view error");setViewError("engine-view-error",engineError,"Engine view error");
+ const voiceAvailable=!voiceError&&voiceFields.some(key=>present(state[key])||present(rawFieldValue(data,key,state))),engineAvailable=!engineError&&engineFields.some(key=>present(state[key])||present(rawFieldValue(data,key,state)));
+ const voiceStatus=document.getElementById("voice-health-status"),engineStatus=document.getElementById("engine-status");
+ voiceStatus.className="status-pill "+(voiceError?"bad":voiceAvailable?"good":"");engineStatus.className="status-pill "+(engineError?"bad":engineAvailable?"good":"");
+ voiceStatus.textContent=voiceError?"Voice view unavailable":voiceAvailable?(Number(state.state)===3?"Voice path active":"Voice data available"):"No voice data";
+ engineStatus.textContent=engineError?"Engine view unavailable":engineAvailable?"Engine data available":"No engine data";
+ if(!active){voiceStatus.textContent="No voice data";engineStatus.textContent="No engine data";}
+}
+function renderConnection(data,mode){
+ const active=mode!=="disconnected";
+ const label=mode==="live"?"LIVE · radio data":mode==="demo"?"DEMO · synthetic data":"DISCONNECTED";
+ const source=mode==="live"?"Debug link"+(data.port?" · "+data.port:""):mode==="demo"?"Synthetic test stream · not radio data":"No live radio data";
+ const updated=active&&present(data.updated)?new Date(data.updated*1000).toLocaleString():"—";
+ const badge=document.getElementById("connection"),overviewBadge=document.getElementById("overview-connection");
+ badge.className="badge "+mode;overviewBadge.className="badge "+mode;
+ badge.textContent=label;overviewBadge.textContent=label;
+ document.getElementById("source").textContent=source;
+ document.getElementById("overview-source").textContent=source;
+ document.getElementById("updated").textContent=updated;
+ document.getElementById("overview-updated").textContent=updated;
+}
+function render(data){
+ lastDashboard=data;
+ const mode=["live","demo","disconnected"].includes(data.mode)?data.mode:"disconnected",active=mode!=="disconnected",s=active?(data.state||{}):{};
+ document.body.dataset.mode=mode;
+ renderConnection(data,mode);
+ document.getElementById("notice").hidden=mode!=="demo";
+ const error=document.getElementById("error");error.hidden=!(data.last_error||mode==="disconnected");error.textContent=data.last_error||(mode==="disconnected"?"No radio data; debug link is disconnected.":"");
+ fields.forEach(el=>{let v=s[el.dataset.field];if(!present(v))v=rawFieldValue(data,el.dataset.field,s);if(el.dataset.field==="crc_health"&&!present(v)&&present(s.blocks)&&present(s.crc_fail)&&Number(s.blocks)>0)v=100*(Number(s.blocks)-Number(s.crc_fail))/Number(s.blocks);el.textContent=formatField(el,v,s);});
+ renderViewHealth(data,s,active);
+  renderTraffic(active?data.traffic:null);
+  renderTalkgroup(data);
+  renderTrunkingMetadata(data,active);
+  renderBench(active?data.roam_bench:null,mode);
+  renderContinuous(data,mode);syncSavedCaptures(data.captures);
+
+ const history=active&&Array.isArray(data.history)?data.history:[];
+ renderTrafficHistory(Array.isArray(data.traffic_history)?data.traffic_history:[]);
+ renderSiteHistory(Array.isArray(data.site_history)?data.site_history:[]);
+ renderRaw(data,active);
+ drawGraph("rssiGraph",history.map(p=>({t:p.t,y:p.rssi_dbm})),false);
+ drawGraph("healthGraph",history.map(p=>({t:p.t,y:p.crc_health})),true);
+ renderEvents(Array.isArray(data.events)?data.events:[]);
+}
+function demoStream(){
+ let tick=0,previous=null,history=[],traffic=null,trafficIdentity=null,trafficHistory=[],site=null,siteIdentityKey=null,siteHistory=[],events=[{t:Date.now()/1000,message:"DEMO synthetic stream started; not radio data"}];
+ function sample(){
+  tick++;const callIndex=Math.floor(tick/9),unitCall=callIndex%4===3?1:0,state=tick%9===0?3:tick%9===1?1:2;
+  let voiceHz=855512500+(callIndex%2)*12500;if(callIndex%3===2)voiceHz+=12500;
+  const blocks=100+Math.floor(tick/2),failed=Math.floor(tick/17),taken=Math.floor(tick/23);
+  const sample={state,on:1,cc:0,cc_hz:851033125,voice_hz:state===3?voiceHz:0,rfss:2,site:tick<12?4:5,wacn:0xABCDE,sysid:0x2A5,nac:0x293,tg:unitCall?0:200+callIndex%3,src:1000+callIndex,dst:unitCall?7000000+callIndex:0,unit_call:unitCall,enc:callIndex%3===2?1:0,rssi_dbm:-72-(tick%7),blocks,crc_fail:failed,crc_taken:taken,crc_health:100*(blocks-failed)/blocks,cc_lost:Math.floor(tick/13),hunts:Math.floor(tick/11),fallback:tick%31===0?1:0,wrong_sys:0,retunes:Math.floor(tick/19),untuned:0,skips:Math.floor(tick/29)};
+  Object.assign(sample,{
+   "p25.on":1,"p25.rx":state===3?1:0,"p25.played":state===3?1:0,"p25.enc":sample.enc,
+   "p25.src":sample.src,"p25.dst":sample.dst,"p25.nac":sample.nac,"p25.run.rx_tgid":sample.tg,
+   "p25.rx_calls":Math.floor(tick/9),"p25.units":Math.floor(tick/5),"p25.voice":state===3?Math.floor(tick/2):0,
+   "p25.voice_bad":Math.floor(tick/37),"p25.lc_fail":0,"p25.es_fail":0,
+   "p25v.built":1,"p25v.in":state===3?Math.floor(tick/2):0,"p25v.frames":state===3?Math.max(0,Math.floor(tick/2)-1):0,
+   "p25v.bad":Math.floor(tick/41),"p25v.concealed":Math.floor(tick/53),"p25v.calls":Math.floor(tick/9),
+   "p25v.underruns":Math.floor(tick/67),"p25v.underrun_at":0,"p25v.overflows":0,"p25v.bit_errors":Math.floor(tick/71),
+   "p25v.queue_max":4,"p25v.peak":1200+(tick%5)*80,"p25v.tx_frames":0,"p25v.tx_encoded":0,
+   "p25v.tx_dropped":0,"p25v.tx_silent":0,"p25v.tx_mic_peak":0,"p25v.tx_mic_muted":1,"p25v.tx_mic_low_db":-60,
+   voice_view_error:null,engine_view_error:null
+  });
+  return sample;
+ }
+ function rawViews(s){
+  const p25={},core={rssi_dbm:String(s.rssi_dbm)},engine={},voice={};
+  p25Fields.forEach(key=>{p25["p25t."+key]=String(s[key]);});
+  trunkingMetadata.forEach(item=>{const key=item[0];p25["p25t."+key]=String(demoMetadata[key]);});
+  engineFields.forEach(key=>{engine[key]=String(s[key]);});voiceFields.forEach(key=>{voice[key]=String(s[key]);});
+  return{p25_trunk:p25,core,p25:engine,p25v:voice};
+ }
+ function finishTraffic(now){if(!traffic)return;traffic.active=false;traffic.end=now;traffic.duration=Math.max(0,now-traffic.start);traffic=null;trafficIdentity=null;}
+ function updateTraffic(s,now){
+  if(s.state!==3){finishTraffic(now);return;}
+  const targetType=s.unit_call===0?"group":s.unit_call===1?"unit":"unknown",target=targetType==="group"?s.tg:targetType==="unit"?s.dst:null,identity=JSON.stringify([targetType,target,s.voice_hz]);
+  if(!traffic||trafficIdentity!==identity){finishTraffic(now);traffic={start:now,end:null,duration:0,active:true,target_type:targetType,target,tg:s.tg,src:s.src,dst:s.dst,unit_call:s.unit_call,voice_hz:s.voice_hz,rfss:s.rfss,site:s.site,enc:s.enc};trafficIdentity=identity;trafficHistory.unshift(traffic);trafficHistory=trafficHistory.slice(0,100);return;}
+  Object.assign(traffic,{target_type:targetType,target,tg:s.tg,src:s.src,dst:s.dst,unit_call:s.unit_call,voice_hz:s.voice_hz,rfss:s.rfss,site:s.site,enc:s.enc,duration:Math.max(0,now-traffic.start)});
+ }
+ function finishSite(now){if(!site)return;site.active=false;site.end=now;site.duration=Math.max(0,now-site.start);site=null;}
+ function updateSite(s,now){
+  const identity=siteIdentity(s,siteIdentityKey?JSON.parse(siteIdentityKey):null),key=siteKey(identity);
+  if(siteIdentityKey===key){if(site){site.duration=Math.max(0,now-site.start);if(present(s.rssi_dbm))site.rssi_dbm=s.rssi_dbm;}return;}
+  const old=siteIdentityKey;finishSite(now);siteIdentityKey=key;
+  if(siteKnown(identity)){site=Object.assign({start:now,end:null,duration:0,active:true,rssi_dbm:s.rssi_dbm},identity);siteHistory.unshift(site);siteHistory=siteHistory.slice(0,100);}
+  if(old!==null)events.unshift({t:now,message:"DEMO Site change: "+siteLabel(JSON.parse(old))+" → "+siteLabel(identity)});
+ }
+ function update(){const s=sample(),now=Date.now()/1000;s.updated=now;if(previous){if(previous.state!==s.state)events.unshift({t:now,message:"DEMO state: "+states[previous.state]+" → "+states[s.state]});const changed=["blocks","crc_fail","crc_taken","cc_lost","hunts","fallback","wrong_sys","retunes","untuned","skips"].filter(k=>previous[k]!==s[k]);if(changed.length)events.unshift({t:now,message:"DEMO counters: "+changed.map(k=>k+" "+previous[k]+" → "+s[k]).join(", ")});}previous=s;history.push({t:now,rssi_dbm:s.rssi_dbm,blocks:s.blocks,crc_fail:s.crc_fail,crc_taken:s.crc_taken,crc_health:s.crc_health});history=history.slice(-120);events=events.slice(0,80);updateTraffic(s,now);updateSite(s,now);render({mode:"demo",state:s,traffic,traffic_history:trafficHistory,site_history:siteHistory,raw_data:rawViews(s),history,events,updated:now,interval:1});}
+ update();setInterval(update,1000);
+}
+async function pollBridge(){let delay=1000;try{const response=await fetch("/api/state",{cache:"no-store"});if(!response.ok)throw new Error("HTTP "+response.status);const data=await response.json();render(data);delay=Math.max(250,Number(data.interval||1)*1000);}catch(e){render({mode:"disconnected",last_error:"Dashboard bridge unavailable: "+e.message});}pollTimer=setTimeout(pollBridge,delay);}
+const CHECKLIST_STORAGE_KEY="p25t.test-sample-checklist.v1";
+function checklistItems(){return [...document.querySelectorAll("[data-checklist-item]")];}
+function readChecklistState(){
+ try{
+  const raw=window.localStorage.getItem(CHECKLIST_STORAGE_KEY);if(!raw)return{};
+  const parsed=JSON.parse(raw);if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))return{};
+  const state={};checklistItems().forEach(item=>{if(parsed[item.dataset.checklistItem]===true)state[item.dataset.checklistItem]=true;});return state;
+ }catch(error){return{};}
+}
+function updateChecklistProgress(){
+ const items=checklistItems(),complete=items.filter(item=>item.checked).length;
+ document.getElementById("sample-checklist-progress").textContent=complete+" of "+items.length+" checks complete";
+}
+function saveChecklistState(){
+ const state={};checklistItems().forEach(item=>{if(item.checked)state[item.dataset.checklistItem]=true;});
+ try{
+  window.localStorage.setItem(CHECKLIST_STORAGE_KEY,JSON.stringify(state));
+  document.getElementById("sample-checklist-storage").textContent="Checklist progress is saved in this browser. No radio or demo data is stored.";
+  return true;
+ }catch(error){
+  document.getElementById("sample-checklist-storage").textContent="Browser storage is unavailable; checklist progress will last for this page only. No radio or demo data is stored.";
+  return false;
+ }
+}
+function setupTestChecklist(){
+ const items=checklistItems(),saved=readChecklistState();
+ items.forEach(item=>{item.checked=saved[item.dataset.checklistItem]===true;item.addEventListener("change",()=>{updateChecklistProgress();saveChecklistState();});});
+ document.getElementById("sample-checklist-reset").addEventListener("click",()=>{items.forEach(item=>{item.checked=false;});updateChecklistProgress();saveChecklistState();});
+ updateChecklistProgress();saveChecklistState();
+}
+function selectDashboardTab(selected,tabs){
+ tabs.forEach(tab=>{
+  const active=tab===selected;tab.setAttribute("aria-selected",String(active));tab.tabIndex=active?0:-1;
+  document.getElementById(tab.getAttribute("aria-controls")).hidden=!active;
+ });
+}
+function setupDashboardTabs(){
+ const tabs=[...document.querySelectorAll('[role="tab"][aria-controls]')];
+ tabs.forEach((tab,index)=>{
+  tab.addEventListener("click",()=>selectDashboardTab(tab,tabs));
+  tab.addEventListener("keydown",event=>{
+   let next=null;
+   if(event.key==="ArrowRight")next=(index+1)%tabs.length;
+   else if(event.key==="ArrowLeft")next=(index+tabs.length-1)%tabs.length;
+   else if(event.key==="Home")next=0;
+   else if(event.key==="End")next=tabs.length-1;
+   if(next!==null){event.preventDefault();selectDashboardTab(tabs[next],tabs);tabs[next].focus();}
+  });
+ });
+ const initial=tabs.find(tab=>tab.getAttribute("aria-selected")==="true")||tabs[0];if(initial)selectDashboardTab(initial,tabs);
+}
+function setupTalkgroup(){document.getElementById("watch-tg").addEventListener("input",()=>{if(lastDashboard)renderTalkgroup(lastDashboard);});}
+setupTalkgroup();
+setupDashboardTabs();
+setupTestChecklist();
+setupHelp();
+setupBench();
+setupCaptures();
+if(location.protocol==="file:")demoStream();else pollBridge();
+</script>
+</body>
+</html>
