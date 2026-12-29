@@ -115,6 +115,19 @@ __attribute__((noinline)) void debuglink_view_p25_trunk(dl_text_t *t)
 		f->wrong_sys, f->hunts, f->cc_lost, f->voice_lost, f->wrong_call);
 	dl_text(t, "p25t.\1retunes=%u\nuntuned=%u\nskips=%u\n", (unsigned)tv.retunes, (unsigned)tv.untuned,
 		(unsigned)tv.skips);
+#else
+	dl_text(t, "p25t.built=0\n");
+#endif
+}
+
+// noinline: its copy of the view would otherwise sit in the section dispatcher's frame, under every section's path
+__attribute__((noinline)) void debuglink_view_p25_trunk_tx(dl_text_t *t)
+{
+#if CONFIG_P25_TRUNK
+	radio_p25_trunk_view_t tv;
+	const p25_follow_view_t *f = &tv.v;
+
+	radio_p25_trunk_view(&tv);
 	// The transmit side (p25-trunking.md 5)
 	dl_text(t, "p25t.\1tx=%u\nreg=%u\nreq=%u\naff_tg=%u\ntalk_hz=%u\ndeny_svc=%u\ndeny_reason=%u\n",
 		(unsigned)tv.tx, f->reg, f->req, f->aff_tg, (unsigned)f->talk_hz, f->deny_svc, f->deny_reason);

@@ -1353,6 +1353,12 @@ class LivePoller:
             if self.link is None:
                 self.link = self._open()
             p25 = self.link.view_prefix("p25_trunk", "p25t.")
+            try:
+                p25.update(self.link.view_prefix("p25_trunk_tx", "p25t."))
+            except Exception as exc:
+                from rfoundry_debug import DebugLinkError, ST_BAD_ARG
+                if not isinstance(exc, DebugLinkError) or exc.status != ST_BAD_ARG:
+                    raise
             core = self.link.view_prefix("core", "rssi")
             view_errors = {}
             try:

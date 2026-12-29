@@ -1220,6 +1220,17 @@ run-t3view: t3ViewTest
 	./t3ViewTest
 .PHONY: run-t3view
 
+TESTS   += p25ViewTest
+p25ViewTest: p25ViewTest.c $(CORE)/debuglink/debuglink_view_p25.c $(CORE)/debuglink/dl_fmt.c $(wildcard $(CORE)/debuglink/*.h) \
+	    $(CORE)/radio/radio_p25.h $(CORE)/p25/p25_follow.h
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_IMBE=0 -o $@ p25ViewTest.c \
+	    $(CORE)/debuglink/debuglink_view_p25.c $(CORE)/debuglink/dl_fmt.c
+
+run: run-p25view
+run-p25view: p25ViewTest
+	./p25ViewTest
+.PHONY: run-p25view
+
 # The debug link's hardware options command (core/debuglink/debuglink_hwopt.c), with options and without
 TESTS   += hwoptTest hwoptTestNone
 HWOPTT  := hwoptTest.c $(CORE)/debuglink/debuglink_hwopt.c $(CORE)/debuglink/dl_fmt.c

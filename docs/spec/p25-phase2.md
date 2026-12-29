@@ -210,9 +210,9 @@ the radio core lends the memory again after the receiver closes, so the vocoder 
 The view during a Phase 2 call: `p25.trunk` VOICE, the call flags (RX, PLAYED, ENC, UNIT), source and destination
 (the grant's until the call's own come in), and `p25.p2` 4 (following), 5 (encrypted), 6 (weak) or 7 (no seed). Idle
 on the control channel, home says "Phase 2 call skipped" for a refused grant (reasons 1 and 2) and "No codec: voice
-off" for reason 3. The debug link's `p25_trunk` section adds `p25t.tdma_rx` (1: Phase 2 grants followed),
-`p25t.slot` (255: none), `p25t.p2_why` (the reason above) and, with the switch, the engine's counters
-(`p25t.p2_bursts` ... `p25t.p2_calls`, [debuglink.md](debuglink.md) 3.7).
+off" for reason 3. The debug link's `p25_trunk_tx` section adds `p25t.tdma_rx` (1: Phase 2 grants followed),
+`p25t.slot` (255: none) and `p25t.p2_why` (the reason above). With the switch, the engine's counters
+(`p25t.p2_bursts` ... `p25t.p2_calls`) remain in `p25_p2` ([debuglink.md](debuglink.md) 3.7).
 
 ## 8. Choices where the standard is unclear
 

@@ -28,6 +28,10 @@ def make_views(state=2, blocks=10, failed=1, rssi=-80):
     return p25, {"rssi_dbm": str(rssi)}
 
 
+def trunk_tx_views():
+    return {"p25t.tx": "1", "p25t.burst_refused": "2", "p25t.p2_why": "255"}
+
+
 def voice_views(tg=201, src=1001, dst=0, unit_call=0, enc=0, voice_hz=855512500):
     p25, core = make_views(state=3)
     p25.update({
@@ -697,10 +701,14 @@ class FakeLink:
         self.prefixes.append((section, prefix))
         failure = self.failures.get((section, prefix))
         if self.fail or failure is not None:
+            if isinstance(failure, Exception):
+                raise failure
             raise OSError(failure or "link lost")
         p25, core = make_views()
         if section == "p25_trunk":
             values = p25
+        elif section == "p25_trunk_tx":
+            values = trunk_tx_views()
         elif section == "core":
             values = core
         elif section == "p25" and prefix == "p25.":
@@ -736,6 +744,8 @@ class PagedFakeLink(FakeLink):
         p25["p25t.skips"] = "7"
         if section == "p25_trunk":
             values = p25
+        elif section == "p25_trunk_tx":
+            values = trunk_tx_views()
         elif section == "core":
             values = core
         elif section == "p25" and prefix == "p25.":
@@ -816,11 +826,49 @@ class PollerTests(unittest.TestCase):
         poller = dashboard.LivePoller(model, link_factory=lambda: link)
         self.assertTrue(poller.poll_once())
         self.assertEqual(link.prefixes, [
-            ("p25_trunk", "p25t."), ("core", "rssi"),
-            ("p25", "p25v."), ("p25", "p25."),
+            ("p25_trunk", "p25t."), ("p25_trunk_tx", "p25t."),
+            ("core", "rssi"), ("p25", "p25v."), ("p25", "p25."),
         ])
-        self.assertEqual(model.snapshot()["version"], {"version": "test"})
-        self.assertEqual(model.snapshot()["mode"], "live")
+        snapshot = model.snapshot()
+        self.assertEqual(snapshot["version"], {"version": "test"})
+        self.assertEqual(snapshot["mode"], "live")
+        expected_p25, _ = make_views()
+        expected_p25.update(trunk_tx_views())
+        self.assertEqual(snapshot["raw_data"]["p25_trunk"], expected_p25)
+        self.assertEqual(snapshot["state"]["state"], 2)
+        self.assertEqual(snapshot["state"]["p2_why"], 255)
+
+    def test_live_poller_ignores_bad_arg_for_optional_tx_view(self):
+        model = dashboard.DashboardModel()
+        original_p25, _ = make_views()
+        error = debuglink.DebugLinkError("tx view unsupported", debuglink.ST_BAD_ARG)
+        link = FakeLink(failures={("p25_trunk_tx", "p25t."): error})
+        poller = dashboard.LivePoller(model, link_factory=lambda: link)
+        self.assertTrue(poller.poll_once())
+        snapshot = model.snapshot()
+        self.assertEqual(snapshot["mode"], "live")
+        self.assertFalse(link.closed)
+        self.assertEqual(snapshot["raw_data"]["p25_trunk"], original_p25)
+        self.assertNotIn("p25t.tx", snapshot["raw_data"]["p25_trunk"])
+        self.assertNotIn("p25t.burst_refused", snapshot["raw_data"]["p25_trunk"])
+        self.assertEqual(snapshot["state"]["p2_why"], 0)
+
+    def test_live_poller_tx_view_errors_disconnect_and_close(self):
+        cases = (
+            debuglink.DebugLinkError("tx view busy", debuglink.ST_BUSY),
+            OSError("tx link lost"),
+        )
+        for failure in cases:
+            with self.subTest(failure=failure):
+                model = dashboard.DashboardModel()
+                link = FakeLink(failures={("p25_trunk_tx", "p25t."): failure})
+                poller = dashboard.LivePoller(model, link_factory=lambda: link)
+                self.assertFalse(poller.poll_once())
+                snapshot = model.snapshot()
+                self.assertEqual(snapshot["mode"], "disconnected")
+                self.assertEqual(snapshot["last_error"], str(failure))
+                self.assertTrue(link.closed)
+                self.assertIsNone(poller.link)
 
     def test_live_poller_reassembles_normal_paged_views(self):
         model = dashboard.DashboardModel()

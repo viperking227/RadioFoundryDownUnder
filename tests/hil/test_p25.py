@@ -852,7 +852,7 @@ def select_named(radio, name):
 
 
 def trunk_view(radio):
-    return radio.view(["p25", "p25_trunk"])
+    return radio.view(["p25", "p25_trunk", "p25_trunk_tx"])
 
 
 # a real system heard at the rig: test_p25_trunk_rx checks following on a site the bench plays
@@ -871,7 +871,7 @@ def test_p25_trunk_follow(radio, pytestconfig):
         if ch.get("mode") != "p25":
             skip("no_hw", "the channel is parked: the board's air interface can't carry P25")
         v = radio.wait_for(lambda x: x.get("p25t.on") == "1" and x.get("p25t.state") == "2", CC_WAIT_S,
-                           sections=("p25_trunk",), what="the follower on the system's control channel")
+                           sections=("p25_trunk", "p25_trunk_tx"), what="the follower on the system's control channel")
         print(f"\np25 trunk: control channel {int(v['p25t.cc_hz']) / 1e6:.5f} MHz (cc {v['p25t.cc']}), "
               f"NAC {int(v['p25t.nac']):03X}, WACN {int(v['p25t.wacn']):05X} system {int(v['p25t.sysid']):03X} "
               f"RFSS {v['p25t.rfss']} site {v['p25t.site']}")
@@ -898,14 +898,14 @@ def test_p25_trunk_follow(radio, pytestconfig):
         else:
             print(f"followed TG {followed.get('p25t.tg')} from {followed.get('p25t.src')} on "
                   f"{int(followed['p25t.voice_hz']) / 1e6:.5f} MHz")
-            v = radio.wait_for(lambda x: x.get("p25t.state") == "2", 130.0, sections=("p25", "p25_trunk"),
+            v = radio.wait_for(lambda x: x.get("p25t.state") == "2", 130.0, sections=("p25", "p25_trunk", "p25_trunk_tx"),
                                what="the follower back on the control channel")
             assert (as_int(v.get("p25.rx_calls")) or 0) > calls0 or (as_int(v.get("p25t.wrong_call")) or 0) > 0 \
                 or (as_int(v.get("p25t.voice_lost")) or 0) > 0, "a call followed but nothing received on it"
     finally:
         radio.restore(snap)
     if radio.view(["channel"]).get("ch.kind") != str(KIND_P25_TRUNK):
-        radio.wait_for(lambda x: x.get("p25t.on") == "0", 3.0, sections=("p25_trunk",), what="the follower stopped")
+        radio.wait_for(lambda x: x.get("p25t.on") == "0", 3.0, sections=("p25_trunk", "p25_trunk_tx"), what="the follower stopped")
 
 
 # --- A trunked channel with transmit on, against a control channel the bench plays (p25-trunking.md 5, 8) ---
@@ -1043,7 +1043,7 @@ def trunk_call(radio, sdr_bench, cc_mhz, cc, rx_mhz, need_ready):
     try:
         end = time.monotonic() + READY_S
         while True:
-            v0 = radio.view(["core", "p25", "p25_trunk"])
+            v0 = radio.view(["core", "p25", "p25_trunk", "p25_trunk_tx"])
             if v0.get("p25t.state") == "2" and v0.get("p25t.reg") == str(P25T_REG_READY):
                 break
             if time.monotonic() > end:
@@ -1053,7 +1053,7 @@ def trunk_call(radio, sdr_bench, cc_mhz, cc, rx_mhz, need_ready):
             time.sleep(0.05)
         radio.ptt_for(TRUNK_PTT_S)
         v1 = radio.wait_for(lambda x: x.get("state") != "tx" and x.get("p25t.state") == "2"
-                            and x.get("p25t.req") == str(P25T_REQ_IDLE), 2.0, sections=("core", "p25", "p25_trunk"),
+                            and x.get("p25t.req") == str(P25T_REQ_IDLE), 2.0, sections=("core", "p25", "p25_trunk", "p25_trunk_tx"),
                             what="back on the control channel, the request idle")
     finally:
         radio.link.ptt(False)
@@ -1100,7 +1100,7 @@ def test_p25_trunk_tx(radio, sdr_bench, pytestconfig):
     kind0 = radio.view(["channel"]).get("ch.kind")   # the HIL channel's kind, back after the edit
     with radio.hil_edit(lambda img: make_p25_trunk(img, number, plan, cc_hz, in_hz, sysn=sysn, entry=entry)):
         v = radio.wait_for(lambda x: x.get("ch.kind") == str(KIND_P25_TRUNK) and x.get("p25t.on") == "1", 6.0,
-                           sections=("core", "channel", "p25", "p25_trunk"), what="the trunked channel running")
+                           sections=("core", "channel", "p25", "p25_trunk", "p25_trunk_tx"), what="the trunked channel running")
         if v.get("mode") != "p25":
             skip("no_hw", "the channel is parked: the board's air interface can't carry P25")
         if v.get("p25t.tx") != "1":
@@ -1118,7 +1118,7 @@ def test_p25_trunk_tx(radio, sdr_bench, pytestconfig):
             inb, a0, a1 = trunk_call(radio, sdr_bench, cc_mhz, cc, in_mhz, True)
             voice, b0, b1 = trunk_call(radio, sdr_bench, cc_mhz, cc, voice_mhz, False)
     radio.wait_for(lambda x: x.get("ch.kind") == kind0 and x.get("p25t.on") != "1", 6.0,
-                   sections=("core", "channel", "p25_trunk"), what="the channel back as it was, the follower stopped")
+                   sections=("core", "channel", "p25_trunk", "p25_trunk_tx"), what="the channel back as it was, the follower stopped")
 
     def grew(v0, v1, key):
         return (as_int(v1.get(key)) or 0) - (as_int(v0.get(key)) or 0)
@@ -1180,7 +1180,7 @@ def test_p25_trunk_wacn_bee00(radio, sdr_bench, pytestconfig, wacn, sysid):
     with radio.hil_edit(lambda img: make_p25_trunk(img, number, plan, cc_hz, in_hz, wacn="FFFFFF", sysid="FFFF",
                                                    sysn=sysn, entry=entry)):
         v = radio.wait_for(lambda x: x.get("ch.kind") == str(KIND_P25_TRUNK) and x.get("p25t.on") == "1", 6.0,
-                           sections=("core", "channel", "p25", "p25_trunk"), what="the trunked channel running")
+                           sections=("core", "channel", "p25", "p25_trunk", "p25_trunk_tx"), what="the trunked channel running")
         if v.get("mode") != "p25":
             skip("no_hw", "the channel is parked: the board's air interface can't carry P25")
         if v.get("p25t.tx") != "1":
@@ -1199,16 +1199,16 @@ def test_p25_trunk_wacn_bee00(radio, sdr_bench, pytestconfig, wacn, sysid):
                 # a blocked system ID blocks at the RFSS status, before the network status names the WACN
                 v0 = radio.wait_for(lambda x: x.get("p25t.state") == "2" and x.get("p25t.reg") == str(P25T_REG_BLOCKED)
                                     and x.get("p25t.wacn") == str(int(wacn, 16)), READY_S,
-                                    sections=("core", "p25", "p25_trunk"),
+                                    sections=("core", "p25", "p25_trunk", "p25_trunk_tx"),
                                     what="the follower on the control channel, its transmit side blocked")
                 radio.ptt_for(TRUNK_PTT_S)
-                v1 = radio.view(["core", "p25", "p25_trunk"])
+                v1 = radio.view(["core", "p25", "p25_trunk", "p25_trunk_tx"])
             finally:
                 radio.link.ptt(False)
                 tx.wait(PLAY_S + 20)
                 done = job.wait(KEY_WAIT_S + PLAY_S + 20)
     radio.wait_for(lambda x: x.get("ch.kind") == kind0 and x.get("p25t.on") != "1", 6.0,
-                   sections=("core", "channel", "p25_trunk"), what="the channel back as it was, the follower stopped")
+                   sections=("core", "channel", "p25_trunk", "p25_trunk_tx"), what="the channel back as it was, the follower stopped")
     if done.get("gap_samples"):
         skip("bench", f"the bench board lost samples (gap_samples {done['gap_samples']})")
     print("\n" + ", ".join(f"{k[5:]} {v1.get(k)}" for k in TRUNK_KEYS))
@@ -1246,7 +1246,7 @@ def test_p25_trunk_rx(radio, sdr_bench, pytestconfig):
     with radio.hil_edit(lambda img: make_p25_trunk(img, number, plan, cc_hz, cc_hz, tx=False, iden=False, sysn=sysn,
                                                    entry=entry)):
         v = radio.wait_for(lambda x: x.get("ch.kind") == str(KIND_P25_TRUNK) and x.get("p25t.on") == "1", 6.0,
-                           sections=("core", "channel", "p25", "p25_trunk"), what="the trunked channel running")
+                           sections=("core", "channel", "p25", "p25_trunk", "p25_trunk_tx"), what="the trunked channel running")
         if v.get("mode") != "p25":
             skip("no_hw", "the channel is parked: the board's air interface can't carry P25")
         assert v.get("p25t.tx") == "0", "the follower's transmit side is on, on a listen-only system"
@@ -1261,7 +1261,7 @@ def test_p25_trunk_rx(radio, sdr_bench, pytestconfig):
         seconds = call["start_s"] + call["s"] + 2.0
         for f in (cc_mhz, voice_mhz):
             sdr_bench._tx_check(f)
-        v0 = radio.view(["core", "p25", "p25_trunk"])
+        v0 = radio.view(["core", "p25", "p25_trunk", "p25_trunk_tx"])
         held, tuned, back = False, set(), None
         with sdr_bench.lease():
             for f in (cc_mhz, voice_mhz):
@@ -1274,7 +1274,7 @@ def test_p25_trunk_rx(radio, sdr_bench, pytestconfig):
             t0 = time.monotonic()
             try:
                 while time.monotonic() < t0 + seconds:
-                    x = radio.view(["core", "p25", "p25_trunk"])
+                    x = radio.view(["core", "p25", "p25_trunk", "p25_trunk_tx"])
                     st = x.get("p25t.state")
                     if st == P25T_VOICE:
                         tuned.add(x.get("p25t.voice_hz"))
@@ -1285,10 +1285,10 @@ def test_p25_trunk_rx(radio, sdr_bench, pytestconfig):
                     time.sleep(0.05)
             finally:
                 tx.wait(seconds + 20)
-            v1 = radio.wait_for(lambda x: x.get("p25.rx") != "1", 3.0, sections=("core", "p25", "p25_trunk"),
+            v1 = radio.wait_for(lambda x: x.get("p25.rx") != "1", 3.0, sections=("core", "p25", "p25_trunk", "p25_trunk_tx"),
                                 what="the reception ended")
     radio.wait_for(lambda x: x.get("ch.kind") == kind0 and x.get("p25t.on") != "1", 6.0,
-                   sections=("core", "channel", "p25_trunk"), what="the channel back as it was, the follower stopped")
+                   sections=("core", "channel", "p25_trunk", "p25_trunk_tx"), what="the channel back as it was, the follower stopped")
 
     def grew(key):
         return (as_int(v1.get(key)) or 0) - (as_int(v0.get(key)) or 0)
@@ -1360,11 +1360,11 @@ def test_p25_trunk_phase2_load(radio, sdr_bench, pytestconfig):
     ambe = (ambe * (int(P2_LOAD_S / 0.02) // (len(ambe) // 9) + 1))[:9 * int(P2_LOAD_S / 0.02)]
     plan = site_plan(freqs[0], freqs[0], freqs[1])
     number, sysn, entry = trunk_slot(radio)
-    sections = ["core", "link", "p25_trunk", "air", "watchdog", "dmr_stats"]
+    sections = ["core", "link", "p25_trunk", "p25_trunk_tx", "air", "watchdog", "dmr_stats"]
     with radio.hil_edit(lambda img: make_p25_trunk(img, number, plan, freqs[0], freqs[0], tx=False, iden=False,
                                                    sysn=sysn, entry=entry)):
         v = radio.wait_for(lambda x: x.get("ch.kind") == str(KIND_P25_TRUNK) and x.get("p25t.on") == "1", 6.0,
-                           sections=("core", "channel", "p25", "p25_trunk"), what="the trunked channel running")
+                           sections=("core", "channel", "p25", "p25_trunk", "p25_trunk_tx"), what="the trunked channel running")
         if v.get("p25t.tdma_rx") != "1":
             skip("not_built", "the build doesn't follow Phase 2 calls")
         tg = as_int(v.get("p25.run.tx_dst")) or 0
@@ -1458,7 +1458,7 @@ def test_p25_trunk_phase_mix(radio, sdr_bench, pytestconfig, tmp_path):
     with radio.hil_edit(lambda img: make_p25_trunk(img, number, plan, cc_hz, cc_hz, tx=False, iden=False, sysn=sysn,
                                                    entry=entry)):
         v = radio.wait_for(lambda x: x.get("ch.kind") == str(KIND_P25_TRUNK) and x.get("p25t.on") == "1", 6.0,
-                           sections=("core", "channel", "p25", "p25_trunk"), what="the trunked channel running")
+                           sections=("core", "channel", "p25", "p25_trunk", "p25_trunk_tx"), what="the trunked channel running")
         if v.get("mode") != "p25":
             skip("no_hw", "the channel is parked: the board's air interface can't carry P25")
         tg = as_int(v.get("p25.run.tx_dst")) or 0
@@ -1477,7 +1477,7 @@ def test_p25_trunk_phase_mix(radio, sdr_bench, pytestconfig, tmp_path):
         center = fdma_hz / 1e6         # the job's own frequency: a plan channel; the bench centers its mix on the site
         for f in freqs:
             sdr_bench._tx_check(f / 1e6)
-        v0 = radio.view(["core", "p25", "p25_trunk"])
+        v0 = radio.view(["core", "p25", "p25_trunk", "p25_trunk_tx"])
         p2_0 = radio.view(["p25_p2"])
         rec = None
         with sdr_bench.lease():
@@ -1495,7 +1495,7 @@ def test_p25_trunk_phase_mix(radio, sdr_bench, pytestconfig, tmp_path):
             t0, seen = time.monotonic(), []
             try:
                 while time.monotonic() < t0 + seconds:
-                    x = radio.view(["core", "p25", "p25_trunk", "dmr_stats"])
+                    x = radio.view(["core", "p25", "p25_trunk", "p25_trunk_tx", "dmr_stats"])
                     # each decoder's peak starts over with its call: Phase 1's own, Phase 2's the DMR vocoder's
                     seen.append((time.monotonic() - t0, x.get("p25t.state"), as_int(x.get("p25t.voice_hz")),
                                  as_int(x.get("p25t.slot")), as_int(x.get("p25v.peak")) or 0,
@@ -1506,11 +1506,11 @@ def test_p25_trunk_phase_mix(radio, sdr_bench, pytestconfig, tmp_path):
                 if rec is not None:
                     rec.terminate()
                     rec.wait(timeout=10)
-        v1 = radio.wait_for(lambda x: x.get("p25.rx") != "1", 3.0, sections=("core", "p25", "p25_trunk"),
+        v1 = radio.wait_for(lambda x: x.get("p25.rx") != "1", 3.0, sections=("core", "p25", "p25_trunk", "p25_trunk_tx"),
                             what="the reception ended")
         p2_1 = radio.view(["p25_p2"])
     radio.wait_for(lambda x: x.get("ch.kind") == kind0 and x.get("p25t.on") != "1", 6.0,
-                   sections=("core", "channel", "p25_trunk"), what="the channel back as it was, the follower stopped")
+                   sections=("core", "channel", "p25_trunk", "p25_trunk_tx"), what="the channel back as it was, the follower stopped")
 
     def grew(key):
         return (as_int(v1.get(key)) or 0) - (as_int(v0.get(key)) or 0)

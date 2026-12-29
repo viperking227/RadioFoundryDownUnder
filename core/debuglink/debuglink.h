@@ -77,7 +77,8 @@ void debuglink_start(void);
 	X(RADIO_SET, 50, "radio_set")	/* the radio settings (in DL_VIEW_FEATURES until view version 9) */ \
 	X(NET_TCP, 51, "net_tcp")	/* the TCP and network link counters (in DL_VIEW_NET until view version 9) */ \
 	X(BOARD_MORE, 52, "board_more")	/* the board's own keys past the first DL_BOARD_LINES (in DL_VIEW_BOARD until view version 9) */ \
-	X(ACARS, 53, "acars")		/* ACARS receive status and decoder counters */
+	X(ACARS, 53, "acars")		/* ACARS receive status and decoder counters */ \
+	X(P25_TRUNK_TX, 54, "p25_trunk_tx")	/* the P25 trunking transmit side and Phase 2 state (split from p25_trunk in view version 11) */
 
 typedef enum {
 #define DL_VIEW_ID(id, n, name)	DL_VIEW_##id = (n),
@@ -90,7 +91,7 @@ enum { DL_VIEW_COUNT = 0 DL_VIEW_TABLE(DL_VIEW_ONE) };
 #define DL_VIEW_IN_RANGE(id, n, name)	_Static_assert((n) < DL_VIEW_COUNT, "view section " name ": a gap in the numbers");
 DL_VIEW_TABLE(DL_VIEW_IN_RANGE)
 #undef DL_VIEW_IN_RANGE
-#define DL_VIEW_VERSION		10	// bumped when a key changes meaning or goes away (new keys don't bump it)
+#define DL_VIEW_VERSION		11	// bumped when a key changes meaning or goes away (new keys don't bump it)
 
 // Render one section of v into t. Every section starts with "section=<name>"
 void debuglink_view_section(uint8_t section, const radio_view_t *v, dl_text_t *t);
@@ -115,8 +116,9 @@ void debuglink_view_radio_set(dl_text_t *t);	// the radio_set section
 void debuglink_view_audio(dl_text_t *t);
 // The p25 section (debuglink_view_p25.c; "p25.built=0" without CONFIG_P25) and its counter reset
 void debuglink_view_p25(const radio_view_t *v, dl_text_t *t);
-// The p25_trunk section ("p25t.built=0" without CONFIG_P25_TRUNK)
+// The p25_trunk and p25_trunk_tx sections ("p25t.built=0" without CONFIG_P25_TRUNK)
 void debuglink_view_p25_trunk(dl_text_t *t);
+void debuglink_view_p25_trunk_tx(dl_text_t *t);
 // The p25_p2 section ("p25t.p2_built=0" without CONFIG_P25_PHASE2)
 void debuglink_view_p25_p2(dl_text_t *t);
 void debuglink_p25_reset(void);
