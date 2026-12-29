@@ -38,6 +38,20 @@ def voice_views(tg=201, src=1001, dst=0, unit_call=0, enc=0, voice_hz=855512500)
     return p25, core
 
 
+def engine_views():
+    return {
+        "p25.on": "1", "p25.rx": "2", "p25.played": "3", "p25.enc": "0x1",
+        "p25.src": "1001", "p25.dst": "0", "p25.nac": "0x293",
+        "p25.run.rx_tgid": "201", "p25.rx_calls": "4", "p25.units": "5",
+        "p25.voice": "6", "p25.voice_bad": "7", "p25.lc_fail": "8",
+        "p25.es_fail": "9",
+    }
+
+
+def p25_voice_views():
+    return {key: str(index + 1) for index, key in enumerate(dashboard.P25V_COUNTER_KEYS)}
+
+
 class NormalizationTests(unittest.TestCase):
     def test_decimal_hex_rssi_and_crc_health(self):
         p25, core = make_views(blocks=8, failed=2, rssi=-91)
@@ -64,6 +78,35 @@ class NormalizationTests(unittest.TestCase):
         self.assertIsNone(state["crc_fail"])
         self.assertIsNone(state["crc_health"])
         self.assertIsNone(dashboard.normalize_views({}, {})["rssi_dbm"])
+
+    def test_engine_values_and_missing_values(self):
+        p25, core = make_views()
+        engine = engine_views()
+        engine["p25.nac"] = "invalid"
+        state = dashboard.normalize_views(
+            p25, core, voice=p25_voice_views(), engine=engine,
+        )
+        for key in dashboard.P25_ENGINE_KEYS:
+            if key == "p25.nac":
+                self.assertIsNone(state[key])
+            else:
+                self.assertEqual(state[key], dashboard.as_int(engine[key]))
+        self.assertEqual(state["p25v.in"], 1)
+        missing = dashboard.normalize_views(p25, core)
+        for key in dashboard.P25_ENGINE_KEYS:
+            self.assertIsNone(missing[key])
+
+    def test_view_errors_suppress_partial_engine_and_voice_values(self):
+        p25, core = make_views()
+        state = dashboard.normalize_views(
+            p25, core,
+            voice={"p25v.in": "7"}, engine={"p25.on": "1"},
+            view_errors={"p25_voice": "voice truncated", "p25": "engine truncated"},
+        )
+        self.assertIsNone(state["p25v.in"])
+        self.assertIsNone(state["p25.on"])
+        self.assertEqual(state["voice_view_error"], "voice truncated")
+        self.assertEqual(state["engine_view_error"], "engine truncated")
 
 
 class ModelTests(unittest.TestCase):
@@ -303,6 +346,29 @@ class ModelTests(unittest.TestCase):
         self.assertNotIn("extra", snapshot["state"])
         p25["p25t.site"] = "99"
         self.assertEqual(snapshot["raw_data"]["p25_trunk"]["p25t.site"], "2")
+
+    def test_view_errors_are_in_state_raw_and_capture_sample(self):
+        model = dashboard.DashboardModel(clock=lambda: 1.0)
+        p25, core = make_views()
+        model.update(p25, core, now=0.0)
+        model.start_capture(now=0.0)
+        model.update(
+            p25, core, voice={}, engine={},
+            view_errors={"p25_voice": "voice unavailable", "p25": "engine unavailable"},
+            now=1.0,
+        )
+        snapshot = model.snapshot()
+        self.assertEqual(snapshot["mode"], "live")
+        self.assertEqual(snapshot["state"]["voice_view_error"], "voice unavailable")
+        self.assertEqual(snapshot["state"]["engine_view_error"], "engine unavailable")
+        self.assertIsNone(snapshot["state"]["p25.on"])
+        self.assertIsNone(snapshot["state"]["p25v.in"])
+        self.assertEqual(snapshot["raw_data"]["view_errors"]["p25"], "engine unavailable")
+        self.assertIn("voice unavailable", snapshot["last_error"])
+        sample = snapshot["roam_bench"]["samples"][-1]
+        self.assertEqual(sample["voice_view_error"], "voice unavailable")
+        self.assertEqual(sample["engine_view_error"], "engine unavailable")
+        self.assertIsNone(sample["p25.on"])
 
 
 def run_dashboard_javascript(test_source):
@@ -603,19 +669,46 @@ class RoamCaptureTests(unittest.TestCase):
         self.assertEqual(rows[0]["cc_hz"], "851033125")
         self.assertEqual(rows[0]["timestamp"], "2.0")
 
+    def test_csv_includes_engine_values_and_blank_unavailable_values(self):
+        model = dashboard.DashboardModel(clock=lambda: 2.0)
+        p25, core = make_views()
+        model.update(p25, core, now=0.0)
+        model.start_capture(now=0.0)
+        model.update(p25, core, engine=engine_views(), now=1.0)
+        model.update(p25, core, engine={}, now=2.0)
+        rows = list(csv.DictReader(io.StringIO(model.capture_csv())))
+        self.assertEqual(len(rows), 2)
+        for key in dashboard.P25_ENGINE_KEYS:
+            self.assertIn(key, rows[0])
+        self.assertEqual(rows[0]["p25.on"], "1")
+        self.assertEqual(rows[0]["p25.rx_calls"], "4")
+        self.assertEqual(rows[1]["p25.on"], "")
+        self.assertEqual(rows[1]["p25.voice_bad"], "")
+
 
 class FakeLink:
-    def __init__(self, fail=False):
+    def __init__(self, fail=False, failures=None):
         self.fail = fail
+        self.failures = failures or {}
         self.prefixes = []
         self.closed = False
 
     def view_prefix(self, section, prefix=""):
         self.prefixes.append((section, prefix))
-        if self.fail:
-            raise OSError("link lost")
+        failure = self.failures.get((section, prefix))
+        if self.fail or failure is not None:
+            raise OSError(failure or "link lost")
         p25, core = make_views()
-        values = p25 if section == "p25_trunk" else core
+        if section == "p25_trunk":
+            values = p25
+        elif section == "core":
+            values = core
+        elif section == "p25" and prefix == "p25.":
+            values = engine_views()
+        elif section == "p25" and prefix == "p25v.":
+            values = p25_voice_views()
+        else:
+            values = {}
         return {key: value for key, value in values.items() if key.startswith(prefix)}
 
     def version(self):
@@ -628,9 +721,10 @@ class FakeLink:
 class PagedFakeLink(FakeLink):
     view_prefix = debuglink.DebugLink.view_prefix
 
-    def __init__(self, page_size=32):
+    def __init__(self, page_size=32, truncated=()):
         super().__init__()
         self.page_size = page_size
+        self.truncated = set(truncated)
         self.requests = []
 
     def request(self, cmd, payload):
@@ -640,7 +734,16 @@ class PagedFakeLink(FakeLink):
         prefix = payload[5:].decode("ascii")
         p25, core = make_views(state=3, blocks=10, failed=1, rssi=-80)
         p25["p25t.skips"] = "7"
-        values = p25 if section == "p25_trunk" else core
+        if section == "p25_trunk":
+            values = p25
+        elif section == "core":
+            values = core
+        elif section == "p25" and prefix == "p25.":
+            values = engine_views()
+        elif section == "p25" and prefix == "p25v.":
+            values = p25_voice_views()
+        else:
+            values = {}
         lines = ["%s=%s\n" % (key, value) for key, value in values.items() if key.startswith(prefix)]
         matching = "".join(lines).encode("ascii")
         page = bytearray()
@@ -655,22 +758,71 @@ class PagedFakeLink(FakeLink):
         text = ("section=%s\n" % section).encode("ascii") + bytes(page)
         if next_offset < len(matching):
             text += ("more=%d\n" % next_offset).encode("ascii")
-        else:
+        elif (section, prefix) in self.truncated:
             text += b"truncated=1\n"
         return 0, bytes(5) + text
 
 
+class ViewPrefixTests(unittest.TestCase):
+    def test_truncated_final_page_raises_section_and_prefix(self):
+        link = PagedFakeLink(page_size=24, truncated={("p25", "p25.")})
+        with self.assertRaises(debuglink.DebugLinkError) as caught:
+            link.view_prefix("p25", "p25.")
+        message = str(caught.exception)
+        self.assertIn("p25", message)
+        self.assertIn("p25.", message)
+        self.assertIn("truncated", message)
+        self.assertIn("paging", message)
+        self.assertGreater(len(link.requests), 1)
+
+    def test_normal_paged_reassembly(self):
+        link = PagedFakeLink(page_size=24)
+        values = link.view_prefix("p25", "p25.")
+        self.assertEqual(values["p25.on"], "1")
+        self.assertEqual(values["p25.es_fail"], "9")
+        self.assertNotIn("truncated", values)
+        self.assertGreater(len(link.requests), 1)
+
+    def test_no_progress_error_is_preserved(self):
+        link = PagedFakeLink()
+        link.request = lambda cmd, payload: (0, bytes(5) + b"section=p25\nmore=0\n")
+        with self.assertRaisesRegex(debuglink.DebugLinkError, "no progress past offset 0"):
+            link.view_prefix("p25", "p25.")
+
+
 class PollerTests(unittest.TestCase):
+    def test_demo_poller_supplies_synthetic_engine_and_voice_views(self):
+        self.assertEqual(len(dashboard.demo_views(1)), 2)
+        model = dashboard.DashboardModel()
+        poller = dashboard.DemoPoller(model)
+        self.assertTrue(poller.poll_once())
+        snapshot = model.snapshot()
+        self.assertEqual(snapshot["mode"], "demo")
+        self.assertTrue(snapshot["demo"])
+        for key in dashboard.P25_ENGINE_KEYS + dashboard.P25V_KEYS:
+            self.assertIsNotNone(snapshot["state"][key], key)
+        self.assertEqual(
+            snapshot["raw_data"]["p25"]["p25.played"],
+            str(snapshot["state"]["p25.played"]),
+        )
+        self.assertEqual(
+            snapshot["raw_data"]["p25_voice"]["p25v.in"],
+            str(snapshot["state"]["p25v.in"]),
+        )
+
     def test_live_poller_only_reads_requested_prefixes(self):
         model = dashboard.DashboardModel()
         link = FakeLink()
         poller = dashboard.LivePoller(model, link_factory=lambda: link)
         self.assertTrue(poller.poll_once())
-        self.assertEqual(link.prefixes, [("p25_trunk", "p25t."), ("core", "rssi"), ("p25", "p25v.")])
+        self.assertEqual(link.prefixes, [
+            ("p25_trunk", "p25t."), ("core", "rssi"),
+            ("p25", "p25v."), ("p25", "p25."),
+        ])
         self.assertEqual(model.snapshot()["version"], {"version": "test"})
         self.assertEqual(model.snapshot()["mode"], "live")
 
-    def test_live_poller_reassembles_paged_truncated_views(self):
+    def test_live_poller_reassembles_normal_paged_views(self):
         model = dashboard.DashboardModel()
         link = PagedFakeLink(page_size=32)
         poller = dashboard.LivePoller(model, link_factory=lambda: link)
@@ -681,7 +833,47 @@ class PollerTests(unittest.TestCase):
         self.assertEqual(state["crc_fail"], 1)
         self.assertEqual(state["skips"], 7)
         self.assertEqual(state["rssi_dbm"], -80)
+        self.assertEqual(state["p25.on"], 1)
+        self.assertEqual(state["p25.rx_calls"], 4)
+        self.assertEqual(state["p25v.in"], 1)
         self.assertGreater(len(link.requests), 2)
+        self.assertTrue(any(request.endswith(b"p25.") for request in link.requests))
+
+    def test_live_poller_reports_truncated_optional_views(self):
+        model = dashboard.DashboardModel()
+        link = PagedFakeLink(
+            page_size=24,
+            truncated={("p25", "p25v."), ("p25", "p25.")},
+        )
+        poller = dashboard.LivePoller(model, link_factory=lambda: link)
+        self.assertTrue(poller.poll_once())
+        snapshot = model.snapshot()
+        self.assertEqual(snapshot["mode"], "live")
+        self.assertIn("truncated", snapshot["state"]["voice_view_error"])
+        self.assertIn("truncated", snapshot["state"]["engine_view_error"])
+        self.assertIsNone(snapshot["state"]["p25v.in"])
+        self.assertIsNone(snapshot["state"]["p25.on"])
+        self.assertIn("p25v.", snapshot["view_errors"]["p25_voice"])
+        self.assertIn("p25.", snapshot["view_errors"]["p25"])
+
+    def test_optional_view_failures_are_visible_without_disconnect(self):
+        cases = (
+            ("p25v.", "p25_voice", "voice_view_error", "voice unavailable", "p25v.in"),
+            ("p25.", "p25", "engine_view_error", "engine unavailable", "p25.on"),
+        )
+        for prefix, error_key, state_key, message, missing_key in cases:
+            with self.subTest(prefix=prefix):
+                model = dashboard.DashboardModel()
+                link = FakeLink(failures={("p25", prefix): message})
+                poller = dashboard.LivePoller(model, link_factory=lambda: link)
+                self.assertTrue(poller.poll_once())
+                snapshot = model.snapshot()
+                self.assertEqual(snapshot["mode"], "live")
+                self.assertEqual(snapshot["state"][state_key], message)
+                self.assertEqual(snapshot["view_errors"][error_key], message)
+                self.assertIsNone(snapshot["state"][missing_key])
+                self.assertIn(message, snapshot["last_error"])
+                self.assertIn(message, json.dumps(snapshot["raw_data"]))
 
     def test_link_error_leaves_disconnected_snapshot(self):
         model = dashboard.DashboardModel()
@@ -689,6 +881,16 @@ class PollerTests(unittest.TestCase):
         self.assertFalse(poller.poll_once())
         self.assertEqual(model.snapshot()["mode"], "disconnected")
         self.assertIn("link lost", model.snapshot()["last_error"])
+
+    def test_core_error_still_uses_disconnect_handling(self):
+        model = dashboard.DashboardModel()
+        link = FakeLink(failures={("core", "rssi"): "core unavailable"})
+        poller = dashboard.LivePoller(model, link_factory=lambda: link)
+        self.assertFalse(poller.poll_once())
+        snapshot = model.snapshot()
+        self.assertEqual(snapshot["mode"], "disconnected")
+        self.assertEqual(snapshot["last_error"], "core unavailable")
+        self.assertIn("Disconnected: core unavailable", snapshot["events"][0]["message"])
 
 
 class EndpointTests(unittest.TestCase):
@@ -838,6 +1040,39 @@ class EndpointTests(unittest.TestCase):
 
 
 class HtmlTests(unittest.TestCase):
+    def test_raw_p25_voice_and_legacy_views(self):
+        run_dashboard_javascript(r"""
+const assert = require("node:assert/strict");
+const data = {raw_data:{p25_voice:{"p25v.in":"11"},p25v:{"p25v.in":"22","p25v.frames":"12"}}};
+assert.equal(rawFieldValue(data, "p25v.in"), "11");
+assert.equal(rawFieldValue({raw_data:{p25v:{"p25v.in":"22"}}}, "p25v.in"), "22");
+assert.equal(rawFieldValue({raw_data:{p25:{"p25.voice":"6"}}}, "p25.voice"), "6");
+const rows = [];
+const body = {replaceChildren(){rows.length=0;}, append(row){rows.push(row);}};
+document.querySelector = () => body;
+document.createElement = () => ({children:[], append(child){this.children.push(child);}});
+renderRaw(data, true);
+assert.equal(rows.length, 3);
+assert.equal(rows[0].children[1].textContent, "p25v.in");
+assert.equal(rows[0].children[2].textContent, "11");
+assert.equal(rows[0].children[3].textContent, "p25_voice");
+assert.equal(rows[1].children[3].textContent, "p25v");
+assert.equal(rows[2].children[1].textContent, "p25v.frames");
+""")
+
+    def test_view_errors_suppress_partial_raw_fallback(self):
+        run_dashboard_javascript(r"""
+const assert = require("node:assert/strict");
+const data = {
+ view_errors:{p25_voice:"voice truncated",p25:"engine truncated"},
+ raw_data:{p25_voice:{"p25v.in":"7"},p25:{"p25.on":"1"}}
+};
+const state = {voice_view_error:"voice truncated",engine_view_error:"engine truncated"};
+assert.equal(rawFieldValue(data, "p25v.in", state), null);
+assert.equal(rawFieldValue(data, "p25.on", state), null);
+assert.equal(rawFieldValue(data, "p25v.in"), "7");
+""")
+
     def test_accessible_help_and_closed_raw_panel(self):
         html = dashboard.HTML_PATH.read_text()
         self.assertIn("<details class=\"panel raw-panel\"", html)
@@ -894,6 +1129,74 @@ class HtmlTests(unittest.TestCase):
 
 
 class DashboardUiTests(unittest.TestCase):
+    def test_live_overview_markup_regression(self):
+        html = dashboard.HTML_PATH.read_text()
+        panel_start = html.index('<section id="panel-live"')
+        overview_start = html.index('<section class="live-overview"', panel_start)
+        self.assertEqual(html[panel_start:overview_start].split(">", 1)[1].strip(), "")
+        self.assertEqual(html.count('<article class="kpi'), 6)
+        for heading in (
+            "Follower state", "Receive signal", "CRC health", "Observed site",
+            "Voice channel / talkgroup", "Voice / engine health",
+        ):
+            self.assertEqual(html.count("<h3>" + heading + "</h3>"), 1)
+        for element_id in ("rssiGraph", "healthGraph", "voice-health-status", "engine-status"):
+            self.assertEqual(html.count('id="' + element_id + '"'), 1)
+        overview_end = html.index('<section class="charts overview-charts"', overview_start)
+        overview = html[overview_start:overview_end]
+        for element_id in ("voice-health-status", "engine-status"):
+            self.assertIn('id="' + element_id + '"', overview)
+
+        advanced_tag = '<details class="panel advanced-panel" id="advanced-diagnostics">'
+        advanced_start = html.index(advanced_tag)
+        advanced_end = html.index(
+            '\n</details>\n</section>\n<section id="panel-captures"', advanced_start,
+        )
+        advanced = html[advanced_start:advanced_end]
+        for element_id in (
+            "traffic-history-title", "site-history-title", "bench-title", "raw-title", "events-title",
+        ):
+            self.assertIn('id="' + element_id + '"', advanced)
+        self.assertIn("@media(prefers-reduced-motion:reduce)", html)
+        self.assertIn("animation:none!important", html)
+        self.assertIn("transition:none!important", html)
+
+    def test_live_overview_connection_and_traffic_rendering(self):
+        run_dashboard_javascript(r"""
+const assert = require("node:assert/strict");
+const connectionNodes = {};
+for (const id of ["connection","source","updated","overview-connection","overview-source","overview-updated"]) {
+ connectionNodes[id] = {className:"", textContent:""};
+}
+document.getElementById = id => connectionNodes[id];
+function checkConnection(mode, label, source, updated) {
+ renderConnection({port:"/dev/test", updated:1700000000}, mode);
+ for (const id of ["connection","overview-connection"]) {
+  assert.equal(connectionNodes[id].className, "badge " + mode);
+  assert.equal(connectionNodes[id].textContent, label);
+ }
+ for (const id of ["source","overview-source"]) assert.equal(connectionNodes[id].textContent, source);
+ for (const id of ["updated","overview-updated"]) assert.equal(connectionNodes[id].textContent, updated);
+}
+const liveTime = new Date(1700000000 * 1000).toLocaleString();
+checkConnection("live", "LIVE · radio data", "Debug link · /dev/test", liveTime);
+checkConnection("demo", "DEMO · synthetic data", "Synthetic test stream · not radio data", liveTime);
+checkConnection("disconnected", "DISCONNECTED", "No live radio data", "—");
+
+const trafficNodes = {};
+document.getElementById = id => trafficNodes[id] || (trafficNodes[id] = {textContent:""});
+renderTraffic({target_type:"group", target:201, src:1001, voice_hz:855512500});
+assert.equal(trafficNodes["overview-voice"].textContent, "855.51250 MHz");
+assert.equal(trafficNodes["overview-talkgroup"].textContent, "Talkgroup 201");
+assert.equal(trafficNodes["overview-call-target"].textContent, "Talkgroup 201");
+assert.equal(trafficNodes["overview-source-unit"].textContent, "1001");
+renderTraffic(null);
+assert.equal(trafficNodes["overview-voice"].textContent, "Not tuned");
+assert.equal(trafficNodes["overview-talkgroup"].textContent, "Talkgroup not heard");
+assert.equal(trafficNodes["overview-call-target"].textContent, "No active call");
+assert.equal(trafficNodes["overview-source-unit"].textContent, "Not heard");
+""")
+
     def test_tabs_and_test_sample_checklist_markup(self):
         html = dashboard.HTML_PATH.read_text()
         self.assertIn('role="tablist" aria-label="Dashboard views"', html)

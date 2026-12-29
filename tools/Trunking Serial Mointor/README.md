@@ -49,8 +49,9 @@ py "tools/Trunking Serial Mointor/p25t_dashboard_server.py" --port COM3
 ```
 
 Open http://127.0.0.1:8765/. If `--port` is omitted, `rfoundry_debug.py` uses its normal radio discovery or
-`RFOUNDRY_PORT` setting. The monitor only requests version and paged views with the `p25t.` prefix from `p25_trunk`
-and the `rssi` prefix from `core`.
+`RFOUNDRY_PORT` setting. The monitor only requests version and paged views with the `p25t.` prefix from `p25_trunk`,
+the `rssi` prefix from `core`, the `p25.` engine prefix, and the `p25v.` voice prefix from `p25`. Engine and voice
+view errors are visible in their panels and in `/api/state`; they do not disconnect the other views.
 
 ## Traffic and call history
 
@@ -101,7 +102,15 @@ values. The **Site history** panel shows the same data, and site changes appear 
 The model also preserves the original `p25_trunk` and `core` dictionaries as `raw_data` in `/api/state`; normalized state
 is unchanged. **Raw debug-link data** is a closed-by-default collapsible panel with human-readable field names, raw keys,
 raw values, and source views. It includes core RSSI and synthetic demo values, uses text rendering, and reports missing
-or disconnected data explicitly. Hover or keyboard-focus an important field or counter to see its explanation.
+or disconnected data explicitly. Hover or keyboard-focus an important field or counter to see its explanation. The
+server exposes engine and voice dictionaries as `p25` and `p25_voice`; the page also accepts the direct-file demo's
+`p25v` section.
+
+## Interpreting voice diagnostics
+
+Follower retunes and frozen `p25v` counters alone do not prove a firmware fault. Engine `p25.played`, `p25.rx`, and
+`p25.voice` counters distinguish rejected calls from missing decoder frames. PCM audio is still required for
+audio-quality judgement.
 
 This dashboard is a read-only debug-link monitor and **does not provide audio**. Listening to call audio requires a
 separate USRP/PPP audio path; no audio firmware is changed by this tool.
@@ -155,6 +164,31 @@ The HTTP API provides `POST /api/captures/start` and `/api/captures/stop` with J
 `/api/captures/compare`. The existing `/api/bench/start`, `/api/bench/stop`, and bench CSV routes
 use the same persistent capture sessions.
 
+### Continuous live capture
+
+Select **Continuous live capture** in **Captures & compare** to opt in to automatic persistent
+capture in live mode. The dashboard starts a SQLite segment without **Start saved capture** and
+continues capturing on each live poll until the option is cleared. Demo mode never enables or
+records a continuous segment; its manual capture controls remain separate.
+
+A known site-identity change finishes the current segment and starts a new one before the changed
+sample is saved. Firmware identity changes do the same. Missing or unknown site fields use the
+existing last-known site fallback, so a transient unknown sample does not create a false segment.
+Each segment therefore contains one observed site identity and one firmware identity. Use
+**Finish segment** to finish the current segment and immediately start the next one while live
+polling and capture continue. This is a host-side operation, not a radio operation. The saved list
+refreshes as segments roll over or are finished.
+
+The HTTP routes are `POST /api/captures/continuous` with `{"enabled": true}` or
+`{"enabled": false}`, and `POST /api/captures/continuous/finish` with an empty JSON object.
+`/api/state` exposes the option, current segment, status, sample count, and rollover information as
+`continuous_capture`. The existing manual `/api/captures/start` and `/api/captures/stop` routes and
+their behavior are unchanged.
+
+Continuous segments remain subject to the existing comparison rules: only stopped, complete,
+same-mode captures with identical known site identities and single-firmware identities can be
+compared. Counter comparisons do not claim PCM/audio quality.
+
 Live and demo sessions are separate databases records and can never be used as each other's
 baseline. Comparison requires the same known site identity and the same `live` or `demo` mode.
 Active, paused, and interrupted sessions are rejected with HTTP 409 until a new complete session
@@ -192,12 +226,12 @@ inline JavaScript tests use Node.js; without it, those tests are skipped:
 
 ```sh
 cd "tools/Trunking Serial Mointor"
-python3 -m unittest -v test_p25t_dashboard.py test_p25t_captures.py
+python3 -m unittest -v test_p25t_dashboard.py test_p25t_captures.py test_p25t_continuous.py
 ```
 
 In PowerShell:
 
 ```powershell
 cd "tools/Trunking Serial Mointor"
-py -m unittest -v test_p25t_dashboard.py test_p25t_captures.py
+py -m unittest -v test_p25t_dashboard.py test_p25t_captures.py test_p25t_continuous.py
 ```

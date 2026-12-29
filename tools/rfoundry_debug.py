@@ -1276,14 +1276,17 @@ class DebugLink:
             kv = parse_kv(r[5:].decode("ascii", "replace"))
             kv.pop("section", None)
             more = kv.pop("more", None)
-            # truncated=1 among them when the radio's reply buffer cut the section. A build without paging
-            # (CONFIG_DEBUGLINK_DMRIP off) sends the whole section: the prefix is applied here too
-            out.update({k: v for k, v in kv.items() if k.startswith(prefix) or k == "truncated"})
-            if more is None:
-                return out
-            if int(more) <= offset:
+            truncated = kv.pop("truncated", None)
+            # A build without paging (CONFIG_DEBUGLINK_DMRIP off) sends the whole section: the prefix is applied here too
+            out.update({k: v for k, v in kv.items() if k.startswith(prefix)})
+            if more is not None and int(more) <= offset:
                 raise DebugLinkError(f"GET_VIEW {section} {prefix!r}: no progress past offset {offset} "
                                      f"(a line longer than the page)")
+            if truncated is not None and as_int(truncated, 0):
+                raise DebugLinkError(f"GET_VIEW {section} {prefix!r}: section truncated; "
+                                     "paging cannot recover omitted lines")
+            if more is None:
+                return out
             offset = int(more)
 
     # ── over the air: the detour and the transport (CONFIG_DEBUGLINK_DMRIP, debuglink.md 7.4, 7.5) ──

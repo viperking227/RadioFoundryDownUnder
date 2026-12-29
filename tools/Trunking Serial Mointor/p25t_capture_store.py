@@ -23,7 +23,16 @@ P25V_COUNTER_KEYS = (
     "p25v.in", "p25v.frames", "p25v.bad", "p25v.concealed", "p25v.calls",
     "p25v.underruns", "p25v.overflows", "p25v.bit_errors",
 )
-COUNTER_KEYS = BASE_COUNTER_KEYS + P2_COUNTER_KEYS + P25V_COUNTER_KEYS
+P25_ENGINE_KEYS = (
+    "p25.on", "p25.rx", "p25.played", "p25.enc", "p25.src", "p25.dst",
+    "p25.nac", "p25.run.rx_tgid", "p25.rx_calls", "p25.units", "p25.voice",
+    "p25.voice_bad", "p25.lc_fail", "p25.es_fail",
+)
+P25_ENGINE_COUNTER_KEYS = (
+    "p25.rx_calls", "p25.units", "p25.voice", "p25.voice_bad",
+    "p25.lc_fail", "p25.es_fail",
+)
+COUNTER_KEYS = BASE_COUNTER_KEYS + P2_COUNTER_KEYS + P25V_COUNTER_KEYS + P25_ENGINE_COUNTER_KEYS
 HEALTH_KEYS = (
     "tdma_rx", "slot", "p2_why", "p25v.built", "p25v.queue_max",
     "p25v.peak", "p25v.underrun_at",
@@ -217,7 +226,7 @@ def _rssi_analysis(samples):
 
 
 def _sample_has_data(sample):
-    for key in ("state", "rssi_dbm") + COUNTER_KEYS + HEALTH_KEYS:
+    for key in ("state", "rssi_dbm") + COUNTER_KEYS + HEALTH_KEYS + P25_ENGINE_KEYS:
         if _sample_value(sample, key) is not None:
             return True
     return False

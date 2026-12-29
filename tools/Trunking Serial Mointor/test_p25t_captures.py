@@ -57,6 +57,12 @@ def record(store, label, firmware="A", mode="live", samples=None, identity=None,
     return capture_id
 
 
+def engine_views():
+    values = {key: "1" for key in dashboard.P25_ENGINE_KEYS}
+    values.update({"p25.rx_calls": "4", "p25.voice_bad": "7"})
+    return values
+
+
 def live_views(blocks=10, crc=1, p2=1, voice_bad=1, rssi=-80, site=16):
     values = {key: 0 for key in dashboard.P25_KEYS}
     values.update({
@@ -321,6 +327,38 @@ class CaptureStoreTests(unittest.TestCase):
             self.assertNotIn("p2_sync_misses", store.get_capture(second)["samples"][0])
         finally:
             store.close()
+
+    def test_engine_samples_and_csv_survive_reopen_and_old_samples_stay_blank(self):
+        model = dashboard.DashboardModel(capture_db_path=self.path, clock=lambda: 1.0)
+        p25, core, voice = live_views()
+        model.update(p25, core, voice=voice, engine=engine_views(), now=1.0)
+        capture_id = model.start_capture(now=1.0)["capture_id"]
+        model.update(p25, core, voice=voice, engine=engine_views(), now=2.0)
+        model.update(
+            p25, core, voice={}, engine={},
+            view_errors={"p25_voice": "voice unavailable"}, now=3.0,
+        )
+        model.stop_capture(now=4.0)
+        saved = model.saved_capture(capture_id)
+        self.assertEqual(saved["samples"][0]["p25.rx_calls"], 4)
+        self.assertIsNone(saved["samples"][-1]["p25.on"])
+        self.assertEqual(saved["samples"][-1]["voice_view_error"], "voice unavailable")
+        rows = list(csv.DictReader(io.StringIO(model.saved_capture_csv(capture_id))))
+        self.assertEqual(rows[0]["p25.rx_calls"], "4")
+        self.assertEqual(rows[-1]["p25.on"], "")
+        self.assertEqual(rows[-1]["voice_view_error"], "voice unavailable")
+        model.close()
+        reopened = CaptureStore(self.path)
+        try:
+            persisted = reopened.get_capture(capture_id)
+            self.assertEqual(persisted["samples"][0]["p25.voice_bad"], 7)
+            old_row = next(csv.DictReader(io.StringIO(dashboard.capture_csv([sample(0)]))))
+            for key in dashboard.P25_ENGINE_KEYS:
+                self.assertEqual(old_row[key], "")
+            analysis = analyse_capture({"samples": [sample(0)]})
+            self.assertIsNone(analysis["counter_metrics"]["p25.rx_calls"]["rate_per_s"])
+        finally:
+            reopened.close()
 
 
 class CaptureHttpTests(unittest.TestCase):

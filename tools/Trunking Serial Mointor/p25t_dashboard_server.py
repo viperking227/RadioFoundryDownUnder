@@ -18,8 +18,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from p25t_capture_store import (
     BASE_COUNTER_KEYS, CaptureStore, CaptureComparisonError, P2_COUNTER_KEYS,
-    P25V_COUNTER_KEYS, analyse_capture, canonical_site_id, compare_captures,
-    firmware_identity, firmware_version,
+    P25_ENGINE_KEYS, P25V_COUNTER_KEYS, analyse_capture, canonical_site_id,
+    compare_captures, firmware_identity, firmware_version,
 )
 
 HTML_PATH = Path(__file__).with_name("p25t_dashboard.html")
@@ -29,7 +29,7 @@ P25_KEYS = (
     "retunes", "untuned", "skips", "tg", "src", "dst", "unit_call", "enc",
     "voice_lost", "unverified", "tdma_rx", "slot", "p2_why",
 ) + P2_COUNTER_KEYS
-CAPTURE_P25_KEYS = tuple(dict.fromkeys(P25_KEYS + BASE_COUNTER_KEYS))
+CAPTURE_P25_KEYS = tuple(dict.fromkeys(P25_KEYS + P25_ENGINE_KEYS + BASE_COUNTER_KEYS))
 P25V_KEYS = P25V_COUNTER_KEYS + (
     "p25v.built", "p25v.queue_max", "p25v.peak", "p25v.underrun_at",
 )
@@ -57,18 +57,38 @@ def as_int(value):
         return None
 
 
+def error_text(value):
+    if value is None:
+        return None
+    text = str(value)
+    return text or value.__class__.__name__
+
+
 def empty_state():
-    state = {key: None for key in P25_KEYS + P25V_KEYS}
-    state.update(rssi_dbm=None, crc_health=None)
+    state = {key: None for key in P25_KEYS + P25V_KEYS + P25_ENGINE_KEYS}
+    state.update(
+        rssi_dbm=None, crc_health=None, voice_view_error=None, engine_view_error=None,
+    )
     return state
 
 
-def normalize_views(p25, core, voice=None):
-    state = {key: as_int(p25.get("p25t." + key)) for key in P25_KEYS}
-    for source in (p25, voice or {}):
-        for key, value in source.items():
-            if key.startswith("p25v."):
-                state[key] = as_int(value)
+def normalize_views(p25, core, voice=None, engine=None, view_errors=None):
+    state = {key: None for key in P25V_KEYS + P25_ENGINE_KEYS}
+    state.update({key: as_int(p25.get("p25t." + key)) for key in P25_KEYS})
+    errors = view_errors or {}
+    voice_error = error_text(errors.get("p25_voice"))
+    engine_error = error_text(errors.get("p25"))
+    engine_source = p25 if engine is None else engine
+    if engine_error is None:
+        for key in P25_ENGINE_KEYS:
+            state[key] = as_int(engine_source.get(key))
+    if voice_error is None:
+        for source in (p25, voice or {}):
+            for key, value in source.items():
+                if key.startswith("p25v."):
+                    state[key] = as_int(value)
+    state["voice_view_error"] = voice_error
+    state["engine_view_error"] = engine_error
     state["rssi_dbm"] = as_int(core.get("rssi_dbm"))
     state["crc_health"] = None
     blocks, failed = state["blocks"], state["crc_fail"]
@@ -180,13 +200,19 @@ ROAM_HYSTERESIS_DB = 6
 ROAM_WEAK_PERSISTENCE_S = 2.0
 ROAM_FRESHNESS_S = 0.5
 ROAM_SYNTHETIC_LABEL = "HOST MODEL / SYNTHETIC - not live radio validation"
-CAPTURE_FIELDS = ("timestamp",) + CAPTURE_P25_KEYS + P25V_KEYS + ("rssi_dbm", "crc_health")
+CAPTURE_FIELDS = ("timestamp",) + CAPTURE_P25_KEYS + P25V_KEYS + (
+    "rssi_dbm", "crc_health", "voice_view_error", "engine_view_error",
+)
 
 
 def capture_sample(state, now):
     sample = {"t": now, "timestamp": now}
     sample.update({key: state.get(key) for key in CAPTURE_P25_KEYS + P25V_KEYS})
-    sample.update(rssi_dbm=state.get("rssi_dbm"), crc_health=state.get("crc_health"))
+    sample.update(
+        rssi_dbm=state.get("rssi_dbm"), crc_health=state.get("crc_health"),
+        voice_view_error=state.get("voice_view_error"),
+        engine_view_error=state.get("engine_view_error"),
+    )
     return sample
 
 
@@ -610,6 +636,8 @@ class RoamCapture:
             self._reset_session()
             if metadata:
                 self.metadata.update(metadata)
+                if metadata.get("site_identity") is not None:
+                    self._site_identity = dict(metadata["site_identity"])
             self.started_at = now
             self.capture_id = self.store.create_capture(self.metadata, now)
         self.active = True
@@ -759,6 +787,10 @@ class DashboardModel:
             "live": RoamCapture(roam_capture_limit, store=self.capture_store),
             "demo": RoamCapture(roam_capture_limit, store=self.capture_store),
         }
+        self._continuous_capture = RoamCapture(roam_capture_limit, store=self.capture_store)
+        self._continuous_enabled = False
+        self._continuous_rollovers = 0
+        self._continuous_last_rollover = None
         self._capture_requested = {"live": False, "demo": False}
         self._bench_results = {"live": None, "demo": None}
         self._traffic_histories = {
@@ -777,6 +809,7 @@ class DashboardModel:
         self._mode = "disconnected"
         self._current = empty_state()
         self._raw = {"p25_trunk": {}, "core": {}}
+        self._view_errors = {}
         self._previous = None
         self._updated = None
         self._last_error = None
@@ -872,6 +905,127 @@ class DashboardModel:
                 capture.resume(now)
             else:
                 capture.pause(now)
+
+    def _continuous_metadata(self):
+        identity = site_identity(self._current, self._site_identity)
+        firmware = dict(self._version)
+        return {
+            "label": "live continuous capture",
+            "mode": "live",
+            "site_id": canonical_site_id(identity),
+            "site_identity": identity,
+            "notes": "Continuous live capture segment.",
+            "firmware": firmware,
+            "firmware_identity": firmware_identity(firmware),
+            "firmware_version": firmware_version(firmware),
+        }
+
+    def _sync_continuous_mode(self, now):
+        if not self._continuous_enabled:
+            return
+        if self._mode == "live":
+            capture = self._continuous_capture
+            if not capture.active and (capture.capture_id is None or capture.stopped_at is not None):
+                capture.start(now, metadata=dict(capture.metadata))
+            else:
+                capture.resume(now)
+        else:
+            self._continuous_capture.pause(now)
+
+    def _continuous_snapshot_locked(self):
+        capture = self._continuous_capture
+        snapshot = capture.snapshot(self.clock(), "live")
+        snapshot.pop("samples")
+        snapshot.pop("summary")
+        snapshot.update(
+            enabled=self._continuous_enabled,
+            rollovers=self._continuous_rollovers,
+            last_rollover=dict(self._continuous_last_rollover) if self._continuous_last_rollover else None,
+        )
+        return snapshot
+
+    def set_continuous_capture(self, enabled, now=None, metadata=None):
+        now = self.clock() if now is None else now
+        if not isinstance(enabled, bool):
+            raise ValueError("enabled must be true or false")
+        with self._lock:
+            if enabled and self._mode != "live":
+                raise ValueError("continuous capture requires live mode")
+            self._continuous_enabled = enabled
+            if metadata:
+                self._continuous_capture.metadata.update(metadata)
+            if not enabled:
+                self._continuous_capture.stop(now)
+            else:
+                current = self._continuous_metadata()
+                current.update(metadata or {})
+                self._continuous_capture.metadata.update(current)
+                self._sync_continuous_mode(now)
+            return self._continuous_snapshot_locked()
+
+    def _roll_continuous_capture(self, state, version, now):
+        capture = self._continuous_capture
+        if not capture.active:
+            return
+        identity = site_identity(state, capture._site_identity)
+        site_changed = (
+            site_known(identity) and capture._site_identity is not None and
+            site_known(capture._site_identity) and identity != capture._site_identity
+        )
+        merged_firmware = dict(capture.metadata.get("firmware") or {})
+        merged_firmware.update(version or {})
+        candidate_firmware = firmware_identity(merged_firmware)
+        current_firmware = capture.metadata.get("firmware_identity")
+        firmware_changed = bool(
+            candidate_firmware and current_firmware and candidate_firmware != current_firmware
+        )
+        if not site_changed and not firmware_changed:
+            return
+        old_id = capture.capture_id
+        capture.stop(now)
+        metadata = dict(capture.metadata)
+        metadata.update({
+            "site_id": canonical_site_id(identity) or metadata.get("site_id"),
+            "site_identity": identity,
+            "firmware": merged_firmware,
+            "firmware_identity": candidate_firmware or current_firmware,
+            "firmware_version": firmware_version(merged_firmware) or capture.metadata.get("firmware_version"),
+        })
+        capture.start(now, metadata=metadata)
+        self._continuous_rollovers += 1
+        reasons = []
+        if site_changed:
+            reasons.append("site")
+        if firmware_changed:
+            reasons.append("firmware")
+        self._continuous_last_rollover = {
+            "t": now, "finished_capture_id": old_id, "started_capture_id": capture.capture_id,
+            "reason": "+".join(reasons),
+        }
+        self._event(
+            "Continuous capture: finished segment #%s and started #%s (%s change)" %
+            (old_id, capture.capture_id, "+".join(reasons)), now,
+        )
+
+    def finish_continuous_segment(self, now=None):
+        now = self.clock() if now is None else now
+        with self._lock:
+            if not self._continuous_enabled:
+                raise ValueError("continuous capture is disabled")
+            if self._mode != "live":
+                raise ValueError("continuous capture requires live mode")
+            capture = self._continuous_capture
+            old_id = capture.capture_id
+            capture.stop(now)
+            metadata = self._continuous_metadata()
+            metadata["label"] = capture.metadata.get("label") or metadata["label"]
+            metadata["notes"] = capture.metadata.get("notes", metadata["notes"])
+            capture.start(now, metadata=metadata)
+            self._event(
+                "Continuous capture: finished segment #%s and started #%s (Finish segment)" %
+                (old_id, capture.capture_id), now,
+            )
+            return self._continuous_snapshot_locked()
 
     def _bench_snapshot_locked(self, mode=None):
         selected = self._bench_mode(mode)
@@ -974,9 +1128,15 @@ class DashboardModel:
             self._bench_results[selected] = result
             return result
 
-    def update(self, p25, core, version=None, demo=False, now=None, voice=None):
+    def update(self, p25, core, version=None, demo=False, now=None, voice=None,
+               engine=None, view_errors=None):
         now = self.clock() if now is None else now
-        state = normalize_views(p25, core, voice=voice)
+        errors = {}
+        for key, value in (view_errors or {}).items():
+            text = error_text(value)
+            if text is not None:
+                errors[key] = text
+        state = normalize_views(p25, core, voice=voice, engine=engine, view_errors=errors)
         capture_state = dict(state)
         for key in BASE_COUNTER_KEYS:
             if key not in capture_state:
@@ -1009,12 +1169,20 @@ class DashboardModel:
                 self._event(prefix + "Site change: " + site_change[0] + " → " + site_change[1], now)
             self._mode = mode
             self._current = state
-            self._raw = {"p25_trunk": dict(p25), "core": dict(core)}
+            self._raw = {
+                "p25_trunk": dict(p25), "core": dict(core), "p25": dict(engine or {}),
+                "p25_voice": dict(voice or {}), "view_errors": dict(errors),
+            }
+            self._view_errors = dict(errors)
             self._previous = state
             self._updated = now
-            self._last_error = None
+            self._last_error = "; ".join(errors.values()) or None
             self._version = dict(version or {})
             self._history.append(history_sample(state, now))
+            self._sync_continuous_mode(now)
+            if mode == "live" and self._continuous_enabled:
+                self._roll_continuous_capture(capture_state, version, now)
+                self._continuous_capture.append(capture_state, now, version=version)
             self._captures[mode].append(capture_state, now, version=version if not demo else None)
             self._update_traffic(state, now)
 
@@ -1027,8 +1195,10 @@ class DashboardModel:
             changed = self._mode != "disconnected" or self._last_error != error
             self._mode = "disconnected"
             self._sync_capture_mode(now)
+            self._sync_continuous_mode(now)
             self._current = empty_state()
             self._raw = {"p25_trunk": {}, "core": {}}
+            self._view_errors = {}
             self._previous = None
             self._updated = None
             self._last_error = error
@@ -1043,6 +1213,7 @@ class DashboardModel:
                 "port": self.port if self._mode == "live" else None,
                 "updated": self._updated,
                 "last_error": self._last_error,
+                "view_errors": dict(self._view_errors),
                 "interval": self.interval,
                 "state": dict(self._current),
                 "raw_data": {section: dict(values) for section, values in self._raw.items()},
@@ -1053,6 +1224,7 @@ class DashboardModel:
                 "events": [dict(item) for item in reversed(self._events)],
                 "version": dict(self._version),
                 "roam_bench": self._bench_snapshot_locked(self._traffic_mode),
+                "continuous_capture": self._continuous_snapshot_locked(),
                 "captures": self.capture_store.list_captures(),
             }
 
@@ -1091,6 +1263,47 @@ def demo_views(tick):
     return p25, {"rssi_dbm": str(-72 - tick % 7)}
 
 
+def demo_engine_voice_views(tick, p25):
+    def value(key):
+        return as_int(p25.get("p25t." + key))
+
+    voice_active = value("state") == 3
+    engine = {
+        "p25.on": 1,
+        "p25.rx": int(voice_active),
+        "p25.played": int(voice_active),
+        "p25.enc": value("enc"),
+        "p25.src": value("src"),
+        "p25.dst": value("dst"),
+        "p25.nac": value("nac"),
+        "p25.run.rx_tgid": value("tg"),
+        "p25.rx_calls": tick // 9,
+        "p25.units": tick // 5,
+        "p25.voice": tick // 2 if voice_active else 0,
+        "p25.voice_bad": tick // 37,
+        "p25.lc_fail": 0,
+        "p25.es_fail": 0,
+    }
+    voice = {
+        "p25v.built": 1,
+        "p25v.in": tick // 2 if voice_active else 0,
+        "p25v.frames": max(0, tick // 2 - 1) if voice_active else 0,
+        "p25v.bad": tick // 41,
+        "p25v.concealed": tick // 53,
+        "p25v.calls": tick // 9,
+        "p25v.underruns": tick // 67,
+        "p25v.underrun_at": 0,
+        "p25v.overflows": 0,
+        "p25v.bit_errors": tick // 71,
+        "p25v.queue_max": 4,
+        "p25v.peak": 1200 + tick % 5 * 80,
+    }
+    return (
+        {key: str(item) for key, item in engine.items()},
+        {key: str(item) for key, item in voice.items()},
+    )
+
+
 class DemoPoller:
     def __init__(self, model):
         self.model = model
@@ -1100,7 +1313,8 @@ class DemoPoller:
     def poll_once(self):
         self.tick += 1
         p25, core = demo_views(self.tick)
-        self.model.update(p25, core, demo=True)
+        engine, voice = demo_engine_voice_views(self.tick, p25)
+        self.model.update(p25, core, demo=True, engine=engine, voice=voice)
         return True
 
     def run(self):
@@ -1140,15 +1354,25 @@ class LivePoller:
                 self.link = self._open()
             p25 = self.link.view_prefix("p25_trunk", "p25t.")
             core = self.link.view_prefix("core", "rssi")
+            view_errors = {}
             try:
                 voice = self.link.view_prefix("p25", "p25v.")
-            except Exception:
+            except Exception as exc:
                 voice = {}
+                view_errors["p25_voice"] = error_text(exc)
+            try:
+                engine = self.link.view_prefix("p25", "p25.")
+            except Exception as exc:
+                engine = {}
+                view_errors["p25"] = error_text(exc)
             try:
                 self.version = self.link.version()
             except Exception:
                 self.version = {}
-            self.model.update(p25, core, version=self.version, voice=voice)
+            self.model.update(
+                p25, core, version=self.version, voice=voice, engine=engine,
+                view_errors=view_errors,
+            )
             return True
         except Exception as exc:
             self._close()
@@ -1192,6 +1416,14 @@ class DashboardHandler(BaseHTTPRequestHandler):
         "/api/roam_bench/start", "/api/roam_bench/stop", "/api/roam_bench/clear",
         "/api/bench/scenario", "/api/bench/scenarios/run", "/api/roam_bench/scenario",
         "/api/captures/start", "/api/captures/stop", "/api/captures/compare",
+        "/api/captures/continuous", "/api/captures/continuous/finish",
+        "/api/captures/continuous/enable", "/api/captures/continuous/disable",
+        "/api/captures/finish-segment",
+    })
+    continuous_paths = frozenset({
+        "/api/captures/continuous", "/api/captures/continuous/finish",
+        "/api/captures/continuous/enable", "/api/captures/continuous/disable",
+        "/api/captures/finish-segment",
     })
     actions = {
         "/api/bench/start": "start",
@@ -1341,7 +1573,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length", "0"))
             if length < 0:
                 raise ValueError("Content-Length must not be negative")
-            request = self._request_json(length) if length or path in self.actions or path in ("/api/captures/start", "/api/captures/stop", "/api/captures/compare") else {}
+            request = self._request_json(length) if length or path in self.actions or path in self.continuous_paths or path in ("/api/captures/start", "/api/captures/stop", "/api/captures/compare") else {}
             if path in self.actions:
                 action = self.actions[path]
                 method = getattr(self.server.model, action + "_capture")
@@ -1360,6 +1592,22 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 capture_id = bench.get("capture_id")
                 capture = self.server.model.saved_capture(capture_id, include_samples=False) if capture_id is not None else None
                 self._json({"ok": True, "roam_bench": bench, "capture": capture})
+                return
+            if path in self.continuous_paths:
+                if path.endswith("/finish") or path == "/api/captures/finish-segment":
+                    continuous = self.server.model.finish_continuous_segment()
+                elif path.endswith("/enable"):
+                    continuous = self.server.model.set_continuous_capture(True)
+                elif path.endswith("/disable"):
+                    continuous = self.server.model.set_continuous_capture(False)
+                else:
+                    if "enabled" not in request:
+                        raise ValueError("enabled is required")
+                    continuous = self.server.model.set_continuous_capture(request["enabled"])
+                self._json({
+                    "ok": True, "continuous_capture": continuous,
+                    "captures": self.server.model.list_captures(),
+                })
                 return
             if path == "/api/captures/compare":
                 baseline, current = self._capture_ids(request=request)
