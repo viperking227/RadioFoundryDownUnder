@@ -56,6 +56,54 @@ static const uint32_t vic_control_hz[] = {
 #define VIC_CONTROL_COUNT (sizeof vic_control_hz / sizeof vic_control_hz[0])
 _Static_assert(VIC_CONTROL_COUNT == 88, "VIC preset channel count");
 
+// QLD GWN Phase II controls from RadioReference SID 7805. Unverified: Ergon Energy and Brisbane Airport stay separate.
+static const uint32_t qld_control_hz[] = {
+	412912500u, 414725000u, 414737500u, 414762500u, 414950000u, 414975000u,
+	420012500u, 420037500u, 420050000u, 420075000u, 420150000u, 420187500u,
+	420212500u, 420225000u, 420250000u, 420287500u, 420350000u, 420387500u,
+	420412500u, 420425000u, 420450000u, 420462500u, 420487500u, 420525000u,
+	420562500u, 420587500u, 420612500u, 420625000u, 421462500u, 421512500u,
+	421587500u, 421600000u, 421612500u, 421625000u, 421800000u, 421887500u,
+	421900000u, 421950000u, 421962500u, 421975000u, 421987500u, 422000000u,
+	422025000u, 422037500u, 422050000u, 422075000u, 422087500u, 422100000u,
+	422112500u, 422125000u, 422137500u, 422312500u, 422400000u, 422412500u,
+	422425000u, 422437500u, 422450000u, 422462500u, 422475000u, 422512500u,
+	423675000u, 424050000u, 424212500u, 424237500u, 424337500u, 424350000u,
+	424400000u, 424612500u, 424687500u, 424700000u, 424712500u, 424725000u,
+	424762500u, 424775000u,
+};
+_Static_assert(sizeof qld_control_hz / sizeof qld_control_hz[0] == 74, "QLD GWN preset channel count");
+
+// SA primary CC only from scansa.au/sites; SCC and out-of-state records are excluded. Verified 2026-12-30.
+static const uint32_t sa_control_hz[] = {
+	412562500u, 412750000u, 412812500u, 412962500u, 412975000u, 412987500u,
+	413000000u, 413037500u, 413050000u, 413062500u, 413087500u, 413125000u,
+	413137500u, 413150000u, 413162500u, 413175000u, 413187500u, 413200000u,
+	413212500u, 413225000u, 413250000u, 413262500u, 413275000u, 413287500u,
+	413312500u, 413325000u, 413337500u, 413350000u, 413362500u, 413375000u,
+	413387500u, 413412500u, 413437500u, 413450000u, 420025000u, 420075000u,
+	420087500u, 420100000u, 420125000u, 420150000u, 420175000u, 420212500u,
+	420237500u, 420250000u, 422012500u, 422025000u, 422037500u, 422075000u,
+	422087500u, 422137500u,
+};
+_Static_assert(sizeof sa_control_hz / sizeof sa_control_hz[0] == 50, "SA preset channel count");
+
+// Unverified RadioReference controls; phase and statewide completeness still need validation.
+static const uint32_t wa_control_hz[] = {
+	502443750u, 502781250u, 502868750u, 503106250u, 503168750u, 503531250u,
+	503731250u, 503781250u,
+};
+_Static_assert(sizeof wa_control_hz / sizeof wa_control_hz[0] == 8, "WA preset channel count");
+static const uint32_t nt_control_hz[] = { 415625000u, 415637500u };
+_Static_assert(sizeof nt_control_hz / sizeof nt_control_hz[0] == 2, "NT preset channel count");
+static const uint32_t act_control_hz[] = {
+	413187500u, 416112500u, 416300000u, 416337500u, 416462500u, 416487500u,
+	416700000u, 416862500u, 417087500u, 417300000u, 417462500u, 417475000u,
+	417487500u, 419075000u, 419187500u, 419600000u,
+};
+_Static_assert(sizeof act_control_hz / sizeof act_control_hz[0] == 16, "ACT preset channel count");
+// TAS has no identified controls; its 163 listed inventory frequencies are deliberately not a preset.
+
 static const uint32_t *preset_hz;
 static p25_discovery_status_t status;
 static p25_discovery_site_t sites[P25_DISCOVERY_MAX];
@@ -184,6 +232,26 @@ bool p25_discovery_begin_nsw(const hal_air_t *air)
 bool p25_discovery_begin_vic(const hal_air_t *air)
 {
 	return begin_preset(air, vic_control_hz, VIC_CONTROL_COUNT);
+}
+
+bool p25_discovery_begin_preset(const hal_air_t *air, p25_discovery_preset_t preset)
+{
+	switch (preset) {
+	case P25_DISCOVERY_PRESET_NSW: return p25_discovery_begin_nsw(air);
+	case P25_DISCOVERY_PRESET_VIC: return p25_discovery_begin_vic(air);
+	case P25_DISCOVERY_PRESET_QLD: return begin_preset(air, qld_control_hz,
+		sizeof qld_control_hz / sizeof qld_control_hz[0]);
+	case P25_DISCOVERY_PRESET_SA: return begin_preset(air, sa_control_hz,
+		sizeof sa_control_hz / sizeof sa_control_hz[0]);
+	case P25_DISCOVERY_PRESET_WA: return begin_preset(air, wa_control_hz,
+		sizeof wa_control_hz / sizeof wa_control_hz[0]);
+	case P25_DISCOVERY_PRESET_NT: return begin_preset(air, nt_control_hz,
+		sizeof nt_control_hz / sizeof nt_control_hz[0]);
+	case P25_DISCOVERY_PRESET_ACT: return begin_preset(air, act_control_hz,
+		sizeof act_control_hz / sizeof act_control_hz[0]);
+	case P25_DISCOVERY_PRESET_TAS: return false;
+	}
+	return false;
 }
 
 bool p25_discovery_open(void)

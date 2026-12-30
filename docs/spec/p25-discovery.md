@@ -17,6 +17,26 @@ selects the presets offered by P25 Site Finder and **P25T Roam**.
 The selections are codeplug keys `0x000B`/`0x000C` and are also copied into the radio's settings store. Only selected
 presets appear in either radio menu; an unselected source request is refused, and clearing both leaves **Manual range**
 as the only choice. Manual range remains available for both tools regardless of the selections.
+
+The preset mask has eight jurisdiction bits. `RADIO_P25_PRESET_VERIFIED` is `0x0B` (NSW, VIC and SA); only those bits
+are enabled in the tools and accepted by the codeplug keys. The other bits are defined for the preset inventory but are
+disabled pending verification.
+
+| Bit | Preset | Status and scope |
+|---|---|---|
+| `0x01` | NSW | Enabled (137 frequencies) |
+| `0x02` | VIC | Enabled (88 frequencies) |
+| `0x04` | QLD | Disabled pending verification; GWN only |
+| `0x08` | SA | Enabled (50 primary control channels) |
+| `0x10` | WA | Disabled pending verification |
+| `0x20` | TAS | Disabled pending verification; no control preset |
+| `0x40` | NT | Disabled pending verification |
+| `0x80` | ACT | Disabled pending verification |
+
+SA uses [scansa.au/sites](https://scansa.au/sites/) and the primary-CC-only convention: secondary control channels and
+out-of-state records are excluded. QLD's list is GWN-only, and TAS has no control preset; its listed inventory is not a
+preset. Preset lists otherwise use primary control channels only.
+
 Presets tune the listed frequencies directly. Select **Manual range** to enter start and end frequencies
 (defaults 400 and 430 MHz) on a 6.25 kHz grid relative to the start. The end must align with the step. The radio checks the supported receive band at each tune. Start
 is refused while paging, scanning, in hotspot/bench mode, or tracking satellites. An active channel transmission

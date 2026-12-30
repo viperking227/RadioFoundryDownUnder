@@ -18412,8 +18412,13 @@ static void test_discovery(void)
 	req(RREQ_P25_DISCOVERY, 0);
 
 	// Both keys arrive through the codeplug's KV path, not through radio_sm_set_settings.
-	write_p25_presets(RADIO_P25_PRESET_ALL, RADIO_P25_PRESET_ALL);
-	CHECK(sm.set.p25_site_presets == RADIO_P25_PRESET_ALL && sm.set.p25_roam_presets == RADIO_P25_PRESET_ALL);
+	write_p25_presets(RADIO_P25_PRESET_VERIFIED, RADIO_P25_PRESET_VERIFIED);
+	CHECK(sm.set.p25_site_presets == RADIO_P25_PRESET_VERIFIED && sm.set.p25_roam_presets == RADIO_P25_PRESET_VERIFIED);
+	{
+		settings_t stored;
+		settings_read(&stored);
+		CHECK(stored.p25_presets == 0x0C0Cu && stored.p25_presets_wide == 0x000C000Cu);
+	}
 	req(RREQ_P25_DISCOVERY, RADIO_P25_DISCOVERY_VIC);
 	p25_discovery_status(&st);
 	CHECK(st.held && st.scanning && st.total == 88 && hw.rx_hz == 165375000u);
@@ -18439,6 +18444,31 @@ static void test_discovery(void)
 	CHECK(st.total == 88 && st.scanning);
 	req(RREQ_P25_DISCOVERY, 0);
 
+	r.type = RREQ_P25_DISCOVERY;
+	r.arg = RADIO_P25_DISCOVERY_SA; r.arg2 = 0;
+	radio_sm_request(&sm, &r, now);
+	p25_discovery_status(&st);
+	CHECK(sm.discovery_held && st.held && st.total == 50 && hw.rx_hz == 412562500u);
+	req(RREQ_P25_DISCOVERY, 0);
+	r.arg = RADIO_P25_DISCOVERY_QLD;
+	radio_sm_request(&sm, &r, now);
+	CHECK(!sm.discovery_held);
+
+	static const struct { p25_discovery_preset_t preset; uint32_t count, first; } proposed[] = {
+		{ P25_DISCOVERY_PRESET_QLD, 74, 412912500u },
+		{ P25_DISCOVERY_PRESET_SA, 50, 412562500u },
+		{ P25_DISCOVERY_PRESET_WA, 8, 502443750u },
+		{ P25_DISCOVERY_PRESET_NT, 2, 415625000u },
+		{ P25_DISCOVERY_PRESET_ACT, 16, 413187500u },
+	};
+	for (unsigned i = 0; i < sizeof proposed / sizeof proposed[0]; ++i) {
+		CHECK(p25_discovery_begin_preset(board.air, proposed[i].preset));
+		p25_discovery_status(&st);
+		CHECK(st.held && st.total == proposed[i].count && st.hz == proposed[i].first);
+		p25_discovery_stop();
+	}
+	CHECK(!p25_discovery_begin_preset(board.air, P25_DISCOVERY_PRESET_TAS));
+
 	// The codeplug's masks filter both tools, including Manual-only. A preset request that is not offered is refused.
 	write_p25_presets(0, 0);
 	CHECK(sm.set.p25_site_presets == 0 && sm.set.p25_roam_presets == 0);
@@ -18462,8 +18492,8 @@ static void test_discovery(void)
 	CHECK(sm.view.p25_roaming);
 	req(RREQ_P25_DISCOVERY, 0);
 
-	write_p25_presets(RADIO_P25_PRESET_VIC, RADIO_P25_PRESET_ALL);
-	CHECK(sm.set.p25_site_presets == RADIO_P25_PRESET_VIC && sm.set.p25_roam_presets == RADIO_P25_PRESET_ALL);
+	write_p25_presets(RADIO_P25_PRESET_VIC, RADIO_P25_PRESET_VERIFIED);
+	CHECK(sm.set.p25_site_presets == RADIO_P25_PRESET_VIC && sm.set.p25_roam_presets == RADIO_P25_PRESET_VERIFIED);
 	r.type = RREQ_P25_DISCOVERY; r.arg = RADIO_P25_DISCOVERY_NSW; r.arg2 = 0;
 	radio_sm_request(&sm, &r, now);
 	CHECK(!sm.discovery_held);
@@ -18471,6 +18501,20 @@ static void test_discovery(void)
 	radio_sm_request(&sm, &r, now);
 	CHECK(sm.discovery_held && hw.rx_hz == 165375000u);
 	req(RREQ_P25_DISCOVERY, 0);
+
+	settings_t old_presets;
+	settings_read(&old_presets);
+	write_p25_presets(RADIO_P25_PRESET_QLD, RADIO_P25_PRESET_QLD);
+	CHECK(sm.set.p25_site_presets == RADIO_P25_PRESET_VIC && sm.set.p25_roam_presets == RADIO_P25_PRESET_VERIFIED);
+	write_p25_presets(RADIO_P25_PRESET_NSW | RADIO_P25_PRESET_QLD, RADIO_P25_PRESET_VIC | RADIO_P25_PRESET_QLD);
+	CHECK(sm.set.p25_site_presets == RADIO_P25_PRESET_VIC && sm.set.p25_roam_presets == RADIO_P25_PRESET_VERIFIED);
+	write_p25_presets(RADIO_P25_PRESET_ALL, RADIO_P25_PRESET_ALL);
+	CHECK(sm.set.p25_site_presets == RADIO_P25_PRESET_VIC && sm.set.p25_roam_presets == RADIO_P25_PRESET_VERIFIED);
+	settings_read(&stored);
+	CHECK(stored.p25_presets == old_presets.p25_presets && stored.p25_presets_wide == old_presets.p25_presets_wide);
+	write_p25_presets(RADIO_P25_PRESET_NSW | RADIO_P25_PRESET_SA, RADIO_P25_PRESET_VIC | RADIO_P25_PRESET_SA);
+	CHECK(sm.set.p25_site_presets == (RADIO_P25_PRESET_NSW | RADIO_P25_PRESET_SA) &&
+	      sm.set.p25_roam_presets == (RADIO_P25_PRESET_VIC | RADIO_P25_PRESET_SA));
 
 	// Leave no codeplug keys behind for the later factory-reset test.
 	CHECK(codeplug_kv_remove(CODEPLUG_KEY_P25_SITE_PRESETS));

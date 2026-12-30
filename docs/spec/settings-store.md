@@ -185,9 +185,16 @@ callsign. The own DMR ID is always the codeplug's.
 | Bluetooth | Page 1, offset 406, `bt_off` (was `reserved11[0]`): Settings > Connections > Bluetooth off (`bt_apply`, [bluetooth.md](bluetooth.md) 7). 0 = on, as an older record reads. Offset 419, `bt_flags`: the headset microphone and speaker levels, each stored as (level + 3) % 5 in 3 bits (bits 0-2, 3-5) so 0 reads the default level 2; bit 6 a PTT button press toggles; bit 7 the radio's speaker plays too |
 | DMR AES MI reservation | Page 1, offsets 408-411, appended after `reserved11` (a record from before reads 0): `aes_mi_res`, u32, the end of the MI positions reserved for our AES overs ([dmr-voice.md](dmr-voice.md) 5.1.1). 0 = no position yet: the first AES channel with a key seeds one. Written between overs at first use after power-up and renewed as the reservation runs low. A restore while the radio runs can overwrite it; the radio writes back the in-memory end between overs. A restart before that save or a factory reset can still cause keystream reuse |
 | P25T Home layout | Page 1, offset 407. Zero (default) is Classic, 1 is Call focus, and 2 is Site focus. Older settings records leave this byte at zero. |
-| P25 regional presets | Page 1, offset 420, appended after `bt_flags`: `p25_presets`, a u16 with the P25 Site Finder mask + 1 in its low byte and the P25T Roam mask + 1 in its high byte. Bits 0/1 are NSW/VIC. Zero in either byte is an older record and reads the NSW preset; a mask of 0 is stored as 1 and leaves Manual range only. ([p25-discovery.md](p25-discovery.md) 1) |
+| P25 regional presets | Page 1, offset 420: `p25_presets` (u16, legacy), and offset 424: `p25_presets_wide` (u32, appended). Each form holds the P25 Site Finder and P25T Roam masks plus 1; see below. ([p25-discovery.md](p25-discovery.md) 1) |
 | POCSAG Trigger | Page 1, offsets 412–418. The capcode, saved channel number, and displayed capcode width survive reboot. A zero width or channel means unset. |
 | crash report | packed into spare bits, so an older record reads as off with no target: the mode (0 off, 1 ask, 2 send at once) in `accent` bits 4-5; the target's codeplug contact number (0 none, else 1..1024, 11 bits) bits 0-5 in `theme` bits 2-7 and bits 6-10 in `updown_home` bits 2-6. `theme` and `updown_home` keep their value in bits 0-1; read and write them through `settings_theme` / `settings_updown_home` and `settings_crash_*` (`settings.h`). Firmware from before reads a `theme` or `updown_home` with these bits as out of range: the dark theme and Up/Down = channel ([crash-log.md](crash-log.md) 5.2) |
+
+`p25_presets_wide` has two 16-bit lanes: the low lane is the Site Finder mask + 1 and the high lane is the P25T Roam
+mask + 1. New writes fill both it and the legacy `p25_presets` field. A zero wide lane falls back to its legacy
+byte; if that is also zero, the NSW default applies. A mask of 0 is stored as 1 and leaves Manual range only. The
+wide form preserves mask `0xFF`, whose + 1 value `0x100` does not fit the legacy byte. Older records therefore
+migrate through the legacy bytes, while the wide form takes precedence when present. Only the verified mask `0x0B`
+is enabled; unverified jurisdiction bits are filtered when either form is loaded.
 
 All of these are still layout 1: they were appended before any firmware with the settings store shipped. Page 0
 is full: its later fields went into reserved bytes where 0 already meant

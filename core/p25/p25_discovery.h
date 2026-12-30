@@ -37,6 +37,12 @@ typedef struct {
 
 // Radio task owns these operations. Provider callbacks only modify the private candidate.
 bool p25_discovery_begin(const hal_air_t *air, uint32_t start, uint32_t end);
+typedef enum {
+	P25_DISCOVERY_PRESET_NSW, P25_DISCOVERY_PRESET_VIC, P25_DISCOVERY_PRESET_QLD,
+	P25_DISCOVERY_PRESET_SA, P25_DISCOVERY_PRESET_WA, P25_DISCOVERY_PRESET_TAS,
+	P25_DISCOVERY_PRESET_NT, P25_DISCOVERY_PRESET_ACT
+} p25_discovery_preset_t;
+bool p25_discovery_begin_preset(const hal_air_t *air, p25_discovery_preset_t preset);
 bool p25_discovery_begin_nsw(const hal_air_t *air);
 bool p25_discovery_begin_vic(const hal_air_t *air);
 bool p25_discovery_open(void);

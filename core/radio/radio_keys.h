@@ -26,10 +26,10 @@ _Static_assert(sizeof(radio_keys) / sizeof(radio_keys[0]) <= CODEPLUG_KEYS_MAX, 
 // The regional presets offered by the two P25 discovery tools. Their own copies live in radio_settings_t and are
 // saved in settings_t.p25_presets; an absent or invalid key leaves the current setting unchanged.
 static const codeplug_key_row_t radio_p25_rows[] = {
-	CODEPLUG_KEY_ROW(CODEPLUG_KEY_P25_SITE_PRESETS, CODEPLUG_T_UINT, CONFIG_P25_DISCOVERY, radio_settings_t,
-			 p25_site_presets, 0, RADIO_P25_PRESET_ALL),
-	CODEPLUG_KEY_ROW(CODEPLUG_KEY_P25_ROAM_PRESETS, CODEPLUG_T_UINT, CONFIG_P25_DISCOVERY, radio_settings_t,
-			 p25_roam_presets, 0, RADIO_P25_PRESET_ALL),
+	CODEPLUG_KEY_ROW_MASK(CODEPLUG_KEY_P25_SITE_PRESETS, CODEPLUG_T_UINT, CONFIG_P25_DISCOVERY, radio_settings_t,
+			 p25_site_presets, 0, RADIO_P25_PRESET_VERIFIED, RADIO_P25_PRESET_VERIFIED),
+	CODEPLUG_KEY_ROW_MASK(CODEPLUG_KEY_P25_ROAM_PRESETS, CODEPLUG_T_UINT, CONFIG_P25_DISCOVERY, radio_settings_t,
+			 p25_roam_presets, 0, RADIO_P25_PRESET_VERIFIED, RADIO_P25_PRESET_VERIFIED),
 };
 #define RADIO_P25_ROWS_N	((uint8_t)(sizeof(radio_p25_rows) / sizeof(radio_p25_rows[0])))
 #endif

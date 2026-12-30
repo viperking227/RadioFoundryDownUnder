@@ -92,8 +92,16 @@ typedef enum { RADIO_VOX_OFF, RADIO_VOX_CHANNEL, RADIO_VOX_ALL } radio_vox_t;
 // Regional P25 discovery presets. Each tool has its own mask in radio_settings_t; Manual range is always available.
 #define RADIO_P25_PRESET_NSW	0x01u
 #define RADIO_P25_PRESET_VIC	0x02u
-#define RADIO_P25_PRESET_ALL	(RADIO_P25_PRESET_NSW | RADIO_P25_PRESET_VIC)
+#define RADIO_P25_PRESET_QLD	0x04u
+#define RADIO_P25_PRESET_SA	0x08u
+#define RADIO_P25_PRESET_WA	0x10u
+#define RADIO_P25_PRESET_TAS	0x20u
+#define RADIO_P25_PRESET_NT	0x40u
+#define RADIO_P25_PRESET_ACT	0x80u
+#define RADIO_P25_PRESET_ALL	0xFFu
+#define RADIO_P25_PRESET_VERIFIED	(RADIO_P25_PRESET_NSW | RADIO_P25_PRESET_VIC | RADIO_P25_PRESET_SA)
 #define RADIO_P25_PRESET_DEFAULT RADIO_P25_PRESET_NSW
+#define RADIO_P25_PRESET_VERIFIED_ONLY(mask)	((uint8_t)(mask) & RADIO_P25_PRESET_VERIFIED)
 
 // The radio core's settings (docs/spec/radio-features.md). The radio core loads them from the settings store at
 // start-up (docs/spec/settings-store.md 3) and saves every change made with radio_set_settings
@@ -761,7 +769,12 @@ void radio_req_p25_hold(void);
 #endif
 #if CONFIG_P25_DISCOVERY
 #include "p25/p25_discovery.h"
-enum { RADIO_P25_DISCOVERY_NSW = -1, RADIO_P25_DISCOVERY_VIC = -2 };
+enum {
+	RADIO_P25_DISCOVERY_NSW = -1, RADIO_P25_DISCOVERY_VIC = -2,
+	RADIO_P25_DISCOVERY_QLD = -3, RADIO_P25_DISCOVERY_SA = -4,
+	RADIO_P25_DISCOVERY_WA = -5, RADIO_P25_DISCOVERY_TAS = -6,
+	RADIO_P25_DISCOVERY_NT = -7, RADIO_P25_DISCOVERY_ACT = -8
+};
 void radio_req_discovery(int32_t start, uint32_t end);
 void radio_req_p25_roam(int32_t start, uint32_t end, uint16_t rx_group); // positive start Hz or a preset
 void radio_req_discovery_listen(unsigned index);

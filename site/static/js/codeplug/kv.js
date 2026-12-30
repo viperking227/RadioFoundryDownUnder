@@ -19,8 +19,25 @@ export const ID_MAX = 16776415;
 // Regional P25 discovery preset masks (RADIO_P25_PRESET_*). Manual range is not in the mask.
 export const P25_PRESET_NSW = 0x01;
 export const P25_PRESET_VIC = 0x02;
-export const P25_PRESET_ALL = P25_PRESET_NSW | P25_PRESET_VIC;
+export const P25_PRESET_QLD = 0x04;
+export const P25_PRESET_SA = 0x08;
+export const P25_PRESET_WA = 0x10;
+export const P25_PRESET_TAS = 0x20;
+export const P25_PRESET_NT = 0x40;
+export const P25_PRESET_ACT = 0x80;
+export const P25_PRESET_ALL = 0xFF;
+export const P25_PRESET_VERIFIED = P25_PRESET_NSW | P25_PRESET_VIC | P25_PRESET_SA;
 export const P25_PRESET_DEFAULT = P25_PRESET_NSW;
+export const P25_PRESETS = [
+	{ id: "nsw", bit: P25_PRESET_NSW, verified: true },
+	{ id: "vic", bit: P25_PRESET_VIC, verified: true },
+	{ id: "qld", bit: P25_PRESET_QLD, verified: false },
+	{ id: "sa", bit: P25_PRESET_SA, verified: true },
+	{ id: "wa", bit: P25_PRESET_WA, verified: false },
+	{ id: "tas", bit: P25_PRESET_TAS, verified: false },
+	{ id: "nt", bit: P25_PRESET_NT, verified: false },
+	{ id: "act", bit: P25_PRESET_ACT, verified: false },
+];
 
 // The scalar keys the editor knows (3), one row each: the codeplug model's field, the key, its type (3.1: uint, int,
 // bool, enum or id), the bytes a writer stores and the setting's range. A key's meaning never changes. A new key is
@@ -32,8 +49,8 @@ export const KEYS = [
 	{ name: "totWarnTone", key: 0x0004, type: "bool", size: 1, min: 0, max: 1 },
 	{ name: "batteryTone", key: 0x0005, type: "bool", size: 1, min: 0, max: 1 },
 	{ name: "txDenyTone", key: 0x0006, type: "bool", size: 1, min: 0, max: 1 },
-	{ name: "p25SitePresets", key: 0x000B, type: "uint", size: 1, min: 0, max: P25_PRESET_ALL },
-	{ name: "p25RoamPresets", key: 0x000C, type: "uint", size: 1, min: 0, max: P25_PRESET_ALL },
+	{ name: "p25SitePresets", key: 0x000B, type: "uint", size: 1, min: 0, max: P25_PRESET_ALL, mask: P25_PRESET_VERIFIED },
+	{ name: "p25RoamPresets", key: 0x000C, type: "uint", size: 1, min: 0, max: P25_PRESET_ALL, mask: P25_PRESET_VERIFIED },
 ];
 export const KEY = Object.fromEntries(KEYS.map((k) => [k.name, k.key]));
 
@@ -117,7 +134,8 @@ export function dedupe(entries) {
 
 // Whether v is a value row's setting takes: a bool is true or false, the others an integer in the row's range
 export function keyValid(row, v) {
-	return row.type === "bool" ? typeof v === "boolean" : Number.isInteger(v) && v >= row.min && v <= row.max;
+	return row.type === "bool" ? typeof v === "boolean" : Number.isInteger(v) && v >= row.min && v <= row.max &&
+		(!row.mask || (v & ~row.mask) === 0);
 }
 
 // A scalar key's setting as row describes it: a number, or true or false for a bool; null when the key is absent or

@@ -270,7 +270,13 @@ typedef struct {
 	// P25 regional preset masks, each stored as mask + 1 so 0 in an older record means the NSW preset. The low
 	// byte is P25 Site Finder, the high byte P25T Roam (RADIO_P25_PRESET_*).
 	uint16_t p25_presets;
+	// Appended wide form: each 16-bit lane holds mask + 1, including 0x100 for mask 0xFF. Zero means absent.
+	uint32_t p25_presets_wide;
 } settings_t;
+
+uint32_t settings_p25_presets_encode(uint8_t site_mask, uint8_t roam_mask);
+uint16_t settings_p25_presets_legacy(uint32_t wide);
+int16_t settings_p25_presets_decode(uint16_t wide, uint8_t legacy, uint8_t max_mask);
 
 // Pages: settings_t is stored as records of SETTINGS_PAGE_BYTES each (settings-store.md 2.1). Only the pages its size
 // needs are written, each with its own length, so settings_t grows by appending fields; the record's page field

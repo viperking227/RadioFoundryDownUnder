@@ -1072,9 +1072,10 @@ static void test_settings_layout(void)
 		{ offsetof(settings_t, bt_flags), 419 },
 		{ offsetof(settings_t, aes_mi_res), 408 },
 		{ offsetof(settings_t, p25_presets), 420 },
+		{ offsetof(settings_t, p25_presets_wide), 424 },
 		{ offsetof(settings_t, pager_trigger_ric), 412 },
 	};
-	CHECK(sizeof(settings_t) == 424);
+	CHECK(sizeof(settings_t) == 428);
 	for (unsigned i = 0; i < sizeof(offs) / sizeof(offs[0]); i++) {
 		if (offs[i].got != offs[i].want) {
 			printf("FAIL settings_t field %u at %zu, layout 1 has it at %zu\n", i, offs[i].got, offs[i].want);
@@ -1120,6 +1121,16 @@ static void test_settings_layout(void)
 	CHECK(settings_vfo_cc(&s) == 15 && settings_vfo_ts(&s) == 1 && settings_vfo_talk_id(&s) == 9996543 &&
 	      !settings_vfo_talk_private(&s) && s.vfo_talk_lo == (9996543 & 0xFF) && settings_vfo_mode(&s) == 1 &&
 	      settings_vfo_bw(&s) == 1);
+
+	uint32_t wide = settings_p25_presets_encode(0xFF, 0xFF);
+	CHECK(wide == 0x01000100u && settings_p25_presets_legacy(wide) == 0);
+	CHECK(settings_p25_presets_decode(0x0100, 0x02, 0xFF) == 0xFF);
+	CHECK(settings_p25_presets_decode(0, 0x03, 0xFF) == 2);
+	CHECK(settings_p25_presets_decode(0, 0, 0xFF) == -1);
+	CHECK(settings_p25_presets_decode(1, 0, 0xFF) == 0);
+	CHECK(settings_p25_presets_decode(0, 5, 3) == -2);
+	wide = settings_p25_presets_encode(0x0B, 0x08);
+	CHECK(wide == 0x0009000Cu && settings_p25_presets_legacy(wide) == 0x090Cu);
 }
 
 // Records that must not load: a bad CRC, no commit word, a length past the slot, a newer layout; the older valid

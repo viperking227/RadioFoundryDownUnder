@@ -234,6 +234,17 @@ test("general settings: independent P25 regional preset masks persist, including
 	img = encode(m);
 	assert.deepEqual(decode(img).general.p25SitePresets, 2);
 	assert.deepEqual(decode(img).general.p25RoamPresets, 0);
+	m.general = { ...m.general, p25SitePresets: 11, p25RoamPresets: 8 };
+	img = encode(m);
+	assert.deepEqual(decodeArea(img.bytes).entries, [e(KEY.p25SitePresets, 11), e(KEY.p25RoamPresets, 8)]);
+	assert.deepEqual(decode(img).general.p25SitePresets, 11);
+	assert.deepEqual(decode(img).general.p25RoamPresets, 8);
+	const siteRow = KEYS.find((row) => row.name === "p25SitePresets");
+	assert.equal(keyValid(siteRow, 11), true);
+	assert.equal(keyValid(siteRow, 4), false);
+	assert.equal(keyValid(siteRow, 12), false);
+	assert.equal(keyValid(siteRow, 255), false);
+	assert.equal(getKey([e(KEY.p25SitePresets, 4)], siteRow), null);
 	m.general = { ...m.general, p25SitePresets: 4, p25RoamPresets: -1 };
 	assert.equal(validate(m).filter((p) => p.field === "p25SitePresets" || p.field === "p25RoamPresets").length, 2);
 	assert.ok(area(encode(m)).every((x) => x === 0xFF), "an invalid mask is never written");

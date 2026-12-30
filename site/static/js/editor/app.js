@@ -12,7 +12,7 @@ import { decode, encode, empty, remove, moveTo, movePlan, written, validate, new
 import { LIMITS, aprsForOlder, decodeGeneral } from "../codeplug/records.js";
 import { CpsSerial, TransportError, estimate, keepFor, identityDiffers, identityBytes, withIdentity, iddbRanges, idDbEnd } from "../codeplug/transport.js";
 import { FastError } from "../codeplug/fastlink.js";
-import { areaForWrite, KEYS, RECORD_KEYS, SIG_HZ_MAX, SIG_HZ_UNIT, SIG_MS_MAX, SIG_STEPS, P25_PRESET_NSW, P25_PRESET_VIC, P25_PRESET_DEFAULT } from "../codeplug/kv.js";
+import { areaForWrite, KEYS, RECORD_KEYS, SIG_HZ_MAX, SIG_HZ_UNIT, SIG_MS_MAX, SIG_STEPS, P25_PRESETS, P25_PRESET_DEFAULT } from "../codeplug/kv.js";
 import { clearUnused } from "../codeplug/unused.js";
 import { toSerial, CLICK_WAIT_MS } from "../flasher/netmode.js";
 import { convert as convertDb, readHeader as dbHeader } from "../codeplug/iddb.js";
@@ -533,17 +533,25 @@ function p25tTab() {
 	const g = S.model.general;
 	const group = (key, title, prefix) => {
 		const value = g[key] ?? P25_PRESET_DEFAULT;
-		const nsw = h("input", { type: "checkbox", id: `p25t-${prefix}-nsw`, checked: (value & P25_PRESET_NSW) !== 0 });
-		const vic = h("input", { type: "checkbox", id: `p25t-${prefix}-vic`, checked: (value & P25_PRESET_VIC) !== 0 });
+		let inputs = [];
 		const update = () => change(t("editor.undo.edit"), () => (S.model.general = {
-			...S.model.general, [key]: (nsw.checked ? P25_PRESET_NSW : 0) | (vic.checked ? P25_PRESET_VIC : 0),
+			...S.model.general, [key]: inputs.reduce((mask, input, i) =>
+				mask | (input.checked && P25_PRESETS[i].verified ? P25_PRESETS[i].bit : 0), 0),
 		}));
-		nsw.addEventListener("change", update);
-		vic.addEventListener("change", update);
+		inputs = P25_PRESETS.map((preset) => {
+			const input = h("input", {
+				type: "checkbox", id: `p25t-${prefix}-${preset.id}`,
+				checked: preset.verified && (value & preset.bit) !== 0, disabled: !preset.verified,
+			});
+			input.addEventListener("change", update);
+			return input;
+		});
 		return h("fieldset", { class: "p25t-preset-group" },
 			h("legend", {}, t(title)),
-			h("label", { for: nsw.id }, nsw, " ", t("editor.p25t.nsw")),
-			h("label", { for: vic.id }, vic, " ", t("editor.p25t.vic")),
+			...inputs.map((input, i) => h("label", {
+				for: input.id, class: P25_PRESETS[i].verified ? "" : "muted",
+			}, input, " ", t(`editor.p25t.${P25_PRESETS[i].id}`))),
+			h("p", { class: "small muted" }, t("editor.p25t.unverified_help")),
 			h("p", { class: "small muted" }, t("editor.p25t.manual_help")));
 	};
 	return h("div", {},

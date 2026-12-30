@@ -104,8 +104,8 @@ continuation keeps the reserved bytes and the header length as it found them.
 | 0x0008 | End tone | record | The same for a transmission's end | `sig_dmr[1]`, `sig_fm[1]`, `sig_hz[1]`, `sig_ms[1]` | `CONFIG_SIG_TONES` |
 | 0x0009 | Idle tone | record | The same for a reception's end (no on-air output) | `sig_dmr[2]`, `sig_fm[2]`, `sig_hz[2]`, `sig_ms[2]` | `CONFIG_SIG_TONES` |
 | 0x000A | Reserved | — | Do not reuse | — | — |
-| 0x000B | P25 Site Finder presets | uint | Bits 0–1, values 0–3: bit 0 NSW (137 frequencies), bit 1 VIC (88 frequencies); 0 is Manual range only ([p25-discovery.md](p25-discovery.md) 1) | `settings_t.p25_presets` low byte + 1 | P25 discovery in the build (`CONFIG_P25_DISCOVERY`) |
-| 0x000C | P25T Roam presets | uint | The same bits and values 0–3 for P25T Roam; Manual range remains available | `settings_t.p25_presets` high byte + 1 | P25 discovery in the build (`CONFIG_P25_DISCOVERY`) |
+| 0x000B | P25 Site Finder presets | uint | Eight jurisdiction bits (`0x01` NSW through `0x80` ACT); only the verified mask `0x0B` (NSW/VIC/SA) is accepted, and any value with another bit is rejected. 0 is Manual range only ([p25-discovery.md](p25-discovery.md) 1) | `settings_t.p25_presets` low byte + 1; `p25_presets_wide` low lane + 1 | P25 discovery in the build (`CONFIG_P25_DISCOVERY`) |
+| 0x000C | P25T Roam presets | uint | The same eight bits and verified mask `0x0B` for P25T Roam; Manual range remains available | `settings_t.p25_presets` high byte + 1; `p25_presets_wide` high lane + 1 | P25 discovery in the build (`CONFIG_P25_DISCOVERY`) |
 | 0x0100 | Systems | record list | 0x0100-0x01FF: system n's record ([channel-modes.md](channel-modes.md) 7.1) | none (codeplug data) | the system's type built |
 | 0x0200 | System entries | record list | 0x0200-0x02FF: a system's sites, channels and plan rows ([channel-modes.md](channel-modes.md) 7.2) | none | the system's type built |
 | 0x0300 | System secrets | record list | 0x0300-0x03FF: system n's own secret ([channel-modes.md](channel-modes.md) 7.4) | none | the system's type built |
@@ -150,9 +150,9 @@ uint, int, bool, enum and id are the **scalars**. A scalar is one number, so it 
 appended fields.
 
 **A value the reader can't take reads as if the key were absent.** That is an empty scalar, one longer than 8
-bytes, a number wider than the reader's field, a number outside the range its row gives, an enum value the reader
-doesn't know, and an ID above 16776415. The radio then keeps its own setting (5). Nothing is clamped: a tool that
-writes 200 where a radio takes 1 to 10 hasn't set 10.
+bytes, a number wider than the reader's field, a number outside the range its row gives, a bit outside the row's
+nonzero mask, an enum value the reader doesn't know, and an ID above 16776415. The radio then keeps its own setting (5).
+Nothing is clamped: a tool that writes 200 where a radio takes 1 to 10 hasn't set 10.
 
 A type is never redefined, and a new meaning gets a new key.
 
@@ -254,7 +254,8 @@ the shared sector buffer, or when the storage region isn't ours ([settings-store
 
 Scalar keys are applied through tables (`core/codeplug/codeplug_keys.c`). An owner of settings has one table, a row
 per key: the key, its type, the setting's range, whether the build has it, and the offset and size of a field in the
-owner's settings struct, so a struct has one table. The owner is whatever holds that struct: the radio core holds
+owner's settings struct, so a struct has one table. A row can also carry a bitmask: zero means no bitmask, and a
+nonzero mask rejects any value with a bit outside it. The owner is whatever holds that struct: the radio core holds
 the data service's settings (`radio_keys` in `core/radio/radio_keys.h`) and the Settings > Sound tones
 (`radio_tone_rows`, next to it), and a block of UI settings would be the UI's, in `core/ui/`. There is no table of all
 keys: the radio core doesn't reach into the UI's settings, nor the other way.

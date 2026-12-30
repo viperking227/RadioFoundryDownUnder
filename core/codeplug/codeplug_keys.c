@@ -51,6 +51,9 @@ void codeplug_keys_set_field(const codeplug_key_row_t *row, void *settings, uint
 
 bool codeplug_keys_valid(const codeplug_key_row_t *row, uint32_t value)
 {
+	if (row->mask != 0 && (value & ~row->mask) != 0) {
+		return false;
+	}
 	if (row->type == CODEPLUG_T_BOOL) {
 		return value <= 1u;
 	}

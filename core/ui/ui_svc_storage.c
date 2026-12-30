@@ -551,6 +551,14 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 		settings_end(hal_millis());
 		return true;
 #endif
+#if CONFIG_P25_DISCOVERY
+	case UI_SET_P25_SITE_PRESETS:
+	case UI_SET_P25_ROAM_PRESETS:
+		if (value < 0 || (uint32_t)value > RADIO_P25_PRESET_ALL ||
+		    ((uint32_t)value & ~RADIO_P25_PRESET_VERIFIED) != 0)
+			return false;
+		return ui_svc_ram_set(id, value);
+#endif
 #if CONFIG_BT
 	case UI_SET_BT_PTT_TOGGLE:
 	case UI_SET_BT_LOCAL_SPK:

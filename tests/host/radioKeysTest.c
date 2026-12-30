@@ -103,6 +103,9 @@ static const codeplug_key_row_t rows[] = {
 	CODEPLUG_KEY_ROW(K_TARGET, CODEPLUG_T_ID, true, owner_t, target, 0, CODEPLUG_DMR_ID_MAX),
 	CODEPLUG_KEY_ROW(K_OFF, CODEPLUG_T_UINT, false, owner_t, off, 0, 255),
 };
+static const codeplug_key_row_t masked_rows[] = {
+	CODEPLUG_KEY_ROW_MASK(K_TRIES, CODEPLUG_T_UINT, true, owner_t, tries, 0, 0x0B, 0x0B),
+};
 #define ROWS	((uint8_t)(sizeof(rows) / sizeof(rows[0])))
 
 static const owner_t own = { .tries = 4, .tone = true, .mode = 1, .trim = -20, .port = 14580, .target = 9, .off = 7 };
@@ -124,6 +127,11 @@ static void test_types(void)
 	CHECK(codeplug_keys_valid(&rows[0], 10) && !codeplug_keys_valid(&rows[0], 0) && !codeplug_keys_valid(&rows[0], 11));
 	CHECK(codeplug_keys_valid(&rows[3], (uint32_t)-1000) && !codeplug_keys_valid(&rows[3], (uint32_t)-1001));
 	CHECK(!codeplug_keys_valid(&rows[1], 2));
+	CHECK(rows[0].mask == 0);
+	CHECK(codeplug_keys_valid(&masked_rows[0], 0) && codeplug_keys_valid(&masked_rows[0], 0x0B));
+	CHECK(!codeplug_keys_valid(&masked_rows[0], RADIO_P25_PRESET_QLD));
+	CHECK(!codeplug_keys_valid(&masked_rows[0], RADIO_P25_PRESET_NSW | RADIO_P25_PRESET_QLD));
+	CHECK(!codeplug_keys_valid(&masked_rows[0], 0x0C));
 
 	// nothing present: nothing changes, in one walk
 	kv_walks = 0;

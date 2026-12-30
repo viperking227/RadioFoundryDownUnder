@@ -29,7 +29,7 @@ _Static_assert(SETTINGS_PAGES <= SETTINGS_PAGES_MAX, "settings_t outgrew its pag
 _Static_assert(sizeof(settings_t) % 4 == 0, "settings_t has tail padding");
 _Static_assert(offsetof(settings_t, dual_b) == SETTINGS_PAGE_BYTES, "page 1 starts at its first field");
 _Static_assert(offsetof(settings_t, ref_trim_ppb) % 2 == 0, "ref_trim_ppb is aligned");
-_Static_assert(sizeof(settings_t) == 424, "settings_t changed size: update docs/spec/settings-store.md 3 and this");
+_Static_assert(sizeof(settings_t) == 428, "settings_t changed size: update docs/spec/settings-store.md 3 and this");
 
 static settings_t live;			// under the quick lock
 // Changes are found by a CRC-32 of each page: a change within 32 consecutive bits always shows, a wider one is
@@ -76,6 +76,24 @@ void settings_defaults(settings_t *s)
 	s->vfo2_ts = 1;
 	s->satellite_index = SETTINGS_UNSET8;
 	s->power_levels = board.power_count;
+}
+
+uint32_t settings_p25_presets_encode(uint8_t site_mask, uint8_t roam_mask)
+{
+	return ((uint32_t)site_mask + 1u) | (((uint32_t)roam_mask + 1u) << 16);
+}
+
+uint16_t settings_p25_presets_legacy(uint32_t wide)
+{
+	return (uint16_t)((wide & 0xFFu) | ((wide >> 8) & 0xFF00u));
+}
+
+int16_t settings_p25_presets_decode(uint16_t wide, uint8_t legacy, uint8_t max_mask)
+{
+	uint16_t encoded = wide ? wide : legacy;
+	if (!encoded) return -1;
+	if (encoded > (uint16_t)max_mask + 1u) return -2;
+	return (int16_t)(encoded - 1u);
 }
 
 // Power levels stored against another level count (an older record, or a board whose levels changed) may name a

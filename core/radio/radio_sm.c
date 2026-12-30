@@ -9625,8 +9625,8 @@ static void clamp_settings(radio_settings_t *s)
 		s->bcast_step = RADIO_BCAST_STEP_200_ODD;
 	}
 #if CONFIG_P25_DISCOVERY
-	if (s->p25_site_presets > RADIO_P25_PRESET_ALL) s->p25_site_presets = RADIO_P25_PRESET_DEFAULT;
-	if (s->p25_roam_presets > RADIO_P25_PRESET_ALL) s->p25_roam_presets = RADIO_P25_PRESET_DEFAULT;
+	s->p25_site_presets = RADIO_P25_PRESET_VERIFIED_ONLY(s->p25_site_presets);
+	s->p25_roam_presets = RADIO_P25_PRESET_VERIFIED_ONLY(s->p25_roam_presets);
 #endif
 	if (s->roam_rssi_dbm < -125) {
 		s->roam_rssi_dbm = -125;
@@ -9676,9 +9676,12 @@ static __attribute__((noinline)) void settings_to_radio(const settings_t *st, ra
 {
 	radio_settings_default(s);
 #if CONFIG_P25_DISCOVERY
-	const uint8_t site = (uint8_t)(st->p25_presets & 0xFFu), roam = (uint8_t)(st->p25_presets >> 8);
-	s->p25_site_presets = site == 0 ? RADIO_P25_PRESET_DEFAULT : site <= RADIO_P25_PRESET_ALL + 1u ? site - 1u : RADIO_P25_PRESET_DEFAULT;
-	s->p25_roam_presets = roam == 0 ? RADIO_P25_PRESET_DEFAULT : roam <= RADIO_P25_PRESET_ALL + 1u ? roam - 1u : RADIO_P25_PRESET_DEFAULT;
+	const int16_t site = settings_p25_presets_decode(st->p25_presets_wide & 0xFFFFu,
+		(uint8_t)st->p25_presets, RADIO_P25_PRESET_ALL);
+	const int16_t roam = settings_p25_presets_decode(st->p25_presets_wide >> 16,
+		(uint8_t)(st->p25_presets >> 8), RADIO_P25_PRESET_ALL);
+	s->p25_site_presets = site < 0 ? RADIO_P25_PRESET_DEFAULT : RADIO_P25_PRESET_VERIFIED_ONLY((uint8_t)site);
+	s->p25_roam_presets = roam < 0 ? RADIO_P25_PRESET_DEFAULT : RADIO_P25_PRESET_VERIFIED_ONLY((uint8_t)roam);
 #endif
 	if (st->roam_stored == 1) {
 		s->roam_rssi_dbm = st->roam_rssi_dbm;
@@ -9784,7 +9787,8 @@ static void radio_to_settings(const radio_settings_t *s, uint32_t now_ms)
 				   ((s->sfr_cwid << SETTINGS_RPT_SFR_CWID_SHIFT) & SETTINGS_RPT_SFR_CWID));
 	st->roam_stored = 1;
 #if CONFIG_P25_DISCOVERY
-	st->p25_presets = (uint16_t)(s->p25_site_presets + 1u) | (uint16_t)((s->p25_roam_presets + 1u) << 8);
+	st->p25_presets_wide = settings_p25_presets_encode(s->p25_site_presets, s->p25_roam_presets);
+	st->p25_presets = settings_p25_presets_legacy(st->p25_presets_wide);
 #endif
 	settings_end(now_ms);
 }
@@ -11383,14 +11387,13 @@ static void discovery_leave(radio_sm_t *sm, uint32_t now)
 
 static bool discovery_sweep_begin(const radio_sm_t *sm, int32_t source, uint32_t end, bool roam)
 {
-	const uint8_t allowed = roam ? sm->set.p25_roam_presets : sm->set.p25_site_presets;
-	if (source == RADIO_P25_DISCOVERY_NSW || (!source && !end)) {
-		if (!(allowed & RADIO_P25_PRESET_NSW)) return false;
-		return p25_discovery_begin_nsw(board.air);
-	}
-	if (source == RADIO_P25_DISCOVERY_VIC) {
-		if (!(allowed & RADIO_P25_PRESET_VIC)) return false;
-		return p25_discovery_begin_vic(board.air);
+	const uint8_t allowed = (roam ? sm->set.p25_roam_presets : sm->set.p25_site_presets) &
+		RADIO_P25_PRESET_VERIFIED;
+	if (!source && !end) source = RADIO_P25_DISCOVERY_NSW;
+	if (source < 0 && source >= RADIO_P25_DISCOVERY_ACT) {
+		unsigned preset = (unsigned)(-source - 1);
+		if (preset > P25_DISCOVERY_PRESET_ACT || !(allowed & (1u << preset))) return false;
+		return p25_discovery_begin_preset(board.air, (p25_discovery_preset_t)preset);
 	}
 	if (source <= 0) return false;
 	uint32_t start = (uint32_t)source;

@@ -19,11 +19,15 @@ typedef struct {
 	uint16_t off;		// where the field sits in the owner's settings struct
 	bool built;		// the build has the setting (its CONFIG switch); else the row is skipped
 	uint32_t min, max;	// the setting's range (an int's as int32_t): a value outside it reads as if absent
+	uint32_t mask;
 } codeplug_key_row_t;
 
 // A row for field f of struct s. The size and the offset come from the field, so they can't disagree with it
+#define CODEPLUG_KEY_ROW_MASK(k, t, built, s, f, lo, hi, mask) \
+	{ (k), (t), (uint8_t)sizeof(((s *)0)->f), (uint16_t)offsetof(s, f), (built), (uint32_t)(lo), (uint32_t)(hi), \
+	  (uint32_t)(mask) }
 #define CODEPLUG_KEY_ROW(k, t, built, s, f, lo, hi) \
-	{ (k), (t), (uint8_t)sizeof(((s *)0)->f), (uint16_t)offsetof(s, f), (built), (uint32_t)(lo), (uint32_t)(hi) }
+	CODEPLUG_KEY_ROW_MASK(k, t, built, s, f, lo, hi, 0)
 
 // The most rows one table has: codeplug_keys_store's batch is on the caller's stack
 #define CODEPLUG_KEYS_MAX	16

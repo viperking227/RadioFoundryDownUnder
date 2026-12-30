@@ -3294,32 +3294,44 @@ static int check_p25_home_layouts(void)
 static int check_p25_preset_menus(void)
 {
 	char err[200] = "";
-	static const uint8_t masks[] = { RADIO_P25_PRESET_NSW, RADIO_P25_PRESET_VIC, RADIO_P25_PRESET_ALL, 0 };
+	static const uint8_t masks[] = {
+		RADIO_P25_PRESET_NSW, RADIO_P25_PRESET_VIC, RADIO_P25_PRESET_SA,
+		RADIO_P25_PRESET_VERIFIED, 0,
+	};
 	for (unsigned tool = 0; tool < 2; ++tool) {
+		uint8_t id = tool ? UI_SET_P25_ROAM_PRESETS : UI_SET_P25_SITE_PRESETS;
+		sim_reset(sim_geom_find("240x320i10x5"), SIM_MAP_K);
+		if (ui_svc_setting_set(id, RADIO_P25_PRESET_QLD) || ui_svc_setting_set(id, RADIO_P25_PRESET_ALL)) {
+			printf("FAIL P25 preset menu accepted an unverified mask for tool %u\n", tool);
+			return 1;
+		}
 		for (unsigned i = 0; i < sizeof masks; ++i) {
 			const uint8_t mask = masks[i];
 			sim_reset(sim_geom_find("240x320i10x5"), SIM_MAP_K);
-			ui_svc_setting_set(tool ? UI_SET_P25_ROAM_PRESETS : UI_SET_P25_SITE_PRESETS, mask);
-			if (!sim_run(tool ? "p25 ok 8 8 down" : "p25 ok 8 2 down", err, sizeof err)) {
+			if (!ui_svc_setting_set(id, mask) ||
+			    !sim_run(tool ? "p25 ok 8 8 down" : "p25 ok 8 2 down", err, sizeof err)) {
 				printf("FAIL P25 preset menu open tool %u mask %u: %s\n", tool, mask, err);
 				return 1;
 			}
-			bool nsw = false, vic = false, manual = false;
+			bool nsw = false, vic = false, sa = false, manual = false;
 			for (unsigned step = 0; step < 4; ++step) {
 				nsw |= sim_run("expect:shows=NSW_Preset", err, sizeof err);
 				vic |= sim_run("expect:shows=VIC_Preset", err, sizeof err);
+				sa |= sim_run("expect:shows=SA_Preset", err, sizeof err);
 				manual |= sim_run("expect:shows=Manual_range", err, sizeof err);
 				if ((!(mask & RADIO_P25_PRESET_NSW) && !sim_run("expect:hides=NSW_Preset", err, sizeof err)) ||
 				    (!(mask & RADIO_P25_PRESET_VIC) && !sim_run("expect:hides=VIC_Preset", err, sizeof err)) ||
+				    (!(mask & RADIO_P25_PRESET_SA) && !sim_run("expect:hides=SA_Preset", err, sizeof err)) ||
 				    (step < 3 && !sim_run("ok", err, sizeof err))) {
 					printf("FAIL P25 preset menu tool %u mask %u step %u: %s\n", tool, mask, step, err);
 					return 1;
 				}
 			}
 			if (!manual || (mask & RADIO_P25_PRESET_NSW && !nsw) ||
-			    (mask & RADIO_P25_PRESET_VIC && !vic) || (!(mask & RADIO_P25_PRESET_NSW) && nsw) ||
-			    (!(mask & RADIO_P25_PRESET_VIC) && vic)) {
-				printf("FAIL P25 preset menu labels tool %u mask %u: %d/%d/%d\n", tool, mask, nsw, vic, manual);
+			    (mask & RADIO_P25_PRESET_VIC && !vic) || (mask & RADIO_P25_PRESET_SA && !sa) ||
+			    (!(mask & RADIO_P25_PRESET_NSW) && nsw) || (!(mask & RADIO_P25_PRESET_VIC) && vic) ||
+			    (!(mask & RADIO_P25_PRESET_SA) && sa)) {
+				printf("FAIL P25 preset menu labels tool %u mask %u: %d/%d/%d/%d\n", tool, mask, nsw, vic, sa, manual);
 				return 1;
 			}
 		}
