@@ -10,8 +10,13 @@ channel plans from the control channel and follows clear group calls, including 
 that support it. The status bar shows P25T while the follower owns the receiver. It skips grants marked encrypted and mutes calls identified as encrypted by the voice decoder.
 The temporary configuration is receive-only and has no transmit frequency, registration, or affiliation.
 
-Custom Tools > P25 Site Finder defaults to **NSW Preset**, a sweep of 137 listed control frequencies.
-**VIC Preset** sweeps 88 listed control frequencies from 165.3750 to 168.1875 MHz.
+Custom Tools > P25 Site Finder and **P25T Roam** default to **NSW Preset**, with **VIC Preset** unchecked. NSW sweeps
+137 listed control frequencies; VIC sweeps 88 listed control frequencies and can be selected independently, including
+together with NSW. The Codeplug Editor's **P25T** tab shows NSW checked and VIC unchecked by default and independently
+selects the presets offered by P25 Site Finder and **P25T Roam**.
+The selections are codeplug keys `0x000B`/`0x000C` and are also copied into the radio's settings store. Only selected
+presets appear in either radio menu; an unselected source request is refused, and clearing both leaves **Manual range**
+as the only choice. Manual range remains available for both tools regardless of the selections.
 Presets tune the listed frequencies directly. Select **Manual range** to enter start and end frequencies
 (defaults 400 and 430 MHz) on a 6.25 kHz grid relative to the start. The end must align with the step. The radio checks the supported receive band at each tune. Start
 is refused while paging, scanning, in hotspot/bench mode, or tracking satellites. An active channel transmission

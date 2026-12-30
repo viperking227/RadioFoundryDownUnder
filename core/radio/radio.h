@@ -89,6 +89,12 @@ typedef enum { RADIO_BCL_OFF, RADIO_BCL_CARRIER, RADIO_BCL_WRONG_TONE } radio_bc
 // VOX: off, on channels whose codeplug entry allows it, on every FM channel
 typedef enum { RADIO_VOX_OFF, RADIO_VOX_CHANNEL, RADIO_VOX_ALL } radio_vox_t;
 
+// Regional P25 discovery presets. Each tool has its own mask in radio_settings_t; Manual range is always available.
+#define RADIO_P25_PRESET_NSW	0x01u
+#define RADIO_P25_PRESET_VIC	0x02u
+#define RADIO_P25_PRESET_ALL	(RADIO_P25_PRESET_NSW | RADIO_P25_PRESET_VIC)
+#define RADIO_P25_PRESET_DEFAULT RADIO_P25_PRESET_NSW
+
 // The radio core's settings (docs/spec/radio-features.md). The radio core loads them from the settings store at
 // start-up (docs/spec/settings-store.md 3) and saves every change made with radio_set_settings
 typedef struct {
@@ -147,6 +153,11 @@ typedef struct {
 	uint8_t sfr_cwid;	// our SFR repeater's CW ID interval: 0 off, 1 5 min, 2 10, 3 15, 4 30 (CONFIG_SFR)
 	// Broadcast FM (CONFIG_BCAST_FM)
 	uint8_t bcast_step;	// the VFO's automatic step there: RADIO_BCAST_STEP_200_ODD or RADIO_BCAST_STEP_100
+#if CONFIG_P25_DISCOVERY
+	// Regional presets offered by P25 Site Finder and P25T Roam (RADIO_P25_PRESET_*)
+	uint8_t p25_site_presets;
+	uint8_t p25_roam_presets;
+#endif
 } radio_settings_t;
 
 // radio_settings_t.bcast_step: 200 kHz between the odd tenths (88.1, 88.3 MHz: the broadcast channels of the

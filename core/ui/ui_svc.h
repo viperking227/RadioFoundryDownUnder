@@ -544,6 +544,10 @@ typedef enum {
 #if CONFIG_P25_HOME_LAYOUTS
 	UI_SET_P25_HOME_LAYOUT,	// Settings > Display, settings_t.p25_home_layout
 #endif
+#if CONFIG_P25_DISCOVERY
+	UI_SET_P25_SITE_PRESETS,	// P25 Site Finder regional preset mask (radio_settings_t.p25_site_presets)
+	UI_SET_P25_ROAM_PRESETS,	// P25T Roam regional preset mask (radio_settings_t.p25_roam_presets)
+#endif
 	UI_SET_TOP_KNOB_ZONE,	// Settings > Keys > Top knob
 	// Our position sent in YSF DN calls 0 / 1 (Settings > Location and quick settings, CONFIG_YSF; the position
 	// service's, as UI_SET_POS_DMR_CALLS)

@@ -267,6 +267,9 @@ typedef struct {
 	uint16_t pager_trigger_channel;	// saved codeplug channel number, 0 = unset
 	uint8_t pager_trigger_digits;	// includes leading zeros, 0 = capcode unset
 	uint8_t bt_flags;		// BT_FLAG_* headset levels and options, 0 = defaults
+	// P25 regional preset masks, each stored as mask + 1 so 0 in an older record means the NSW preset. The low
+	// byte is P25 Site Finder, the high byte P25T Roam (RADIO_P25_PRESET_*).
+	uint16_t p25_presets;
 } settings_t;
 
 // Pages: settings_t is stored as records of SETTINGS_PAGE_BYTES each (settings-store.md 2.1). Only the pages its size

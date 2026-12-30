@@ -21,6 +21,8 @@
 #define CODEPLUG_KEY_TOT_WARN_TONE	0x0004u	// bool: the tone before the TX time-out
 #define CODEPLUG_KEY_BATTERY_TONE	0x0005u	// bool: the low and critical battery tones
 #define CODEPLUG_KEY_TX_DENY_TONE	0x0006u	// bool: the tone when PTT is refused or a transmission cut
+#define CODEPLUG_KEY_P25_SITE_PRESETS	0x000Bu	// uint: P25 Site Finder regional presets (RADIO_P25_PRESET_*)
+#define CODEPLUG_KEY_P25_ROAM_PRESETS	0x000Cu	// uint: P25T Roam regional presets (RADIO_P25_PRESET_*)
 // Tier III systems' own records, key = base + system (docs/spec/dmr-trunking-codeplug.md 5)
 #define CODEPLUG_KEY_T3_POLL	0x0800u		// the short data poll setting and reply, 0x0800-0x08FF
 #define CODEPLUG_KEY_T3_SUPL	0x0900u		// the supplementary user data the radio offers, 0x0900-0x09FF

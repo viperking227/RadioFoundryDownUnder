@@ -3592,6 +3592,10 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
 	ui_svc_setting_set(UI_SET_BATTERY_SAVER, 0);
 	ui_svc_setting_set(UI_SET_LOW_BATTERY, 15);
 	ui_svc_setting_set(UI_SET_THEME, 0);
+#if CONFIG_P25_DISCOVERY
+	ui_svc_setting_set(UI_SET_P25_SITE_PRESETS, RADIO_P25_PRESET_DEFAULT);
+	ui_svc_setting_set(UI_SET_P25_ROAM_PRESETS, RADIO_P25_PRESET_DEFAULT);
+#endif
 #if CONFIG_P25_HOME_LAYOUTS
 	ui_svc_setting_set(UI_SET_P25_HOME_LAYOUT, UI_P25_HOME_CLASSIC);
 #endif

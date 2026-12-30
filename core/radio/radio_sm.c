@@ -248,6 +248,10 @@ void radio_settings_default(radio_settings_t *s)
 	s->rpt_beacon = false;		// transmits: off until the user turns it on (P7)
 	s->sfr_rx = 0;			// DMR_SFR_RX_REPEATER
 	s->sfr_cwid = 0;		// transmits: off until the user turns it on
+#if CONFIG_P25_DISCOVERY
+	s->p25_site_presets = RADIO_P25_PRESET_DEFAULT;
+	s->p25_roam_presets = RADIO_P25_PRESET_DEFAULT;
+#endif
 }
 
 static void activity(radio_sm_t *sm, uint32_t now_ms)
@@ -412,11 +416,14 @@ static void radio_to_settings(const radio_settings_t *s, uint32_t now_ms);
 static void kv_load(radio_sm_t *sm, uint32_t now_ms)
 {
 	kv_seen = codeplug_kv_serial();
-	bool sig = false;
+	bool sig = false, p25 = false;
 #if CONFIG_SIG_TONES
 	sig = sig_apply(&sm->set);
 #endif
-	if (tones_apply(&sm->set) || sig) {
+#if CONFIG_P25_DISCOVERY
+	p25 = codeplug_keys_apply(radio_p25_rows, RADIO_P25_ROWS_N, &sm->set);
+#endif
+	if (tones_apply(&sm->set) || sig || p25) {
 		changed(sm);	// published with the settings (radio_get_settings): the menu shows it
 		radio_to_settings(&sm->set, now_ms);	// the radio's own copy follows the key
 	}
@@ -9617,6 +9624,10 @@ static void clamp_settings(radio_settings_t *s)
 	if (s->bcast_step > RADIO_BCAST_STEP_100) {
 		s->bcast_step = RADIO_BCAST_STEP_200_ODD;
 	}
+#if CONFIG_P25_DISCOVERY
+	if (s->p25_site_presets > RADIO_P25_PRESET_ALL) s->p25_site_presets = RADIO_P25_PRESET_DEFAULT;
+	if (s->p25_roam_presets > RADIO_P25_PRESET_ALL) s->p25_roam_presets = RADIO_P25_PRESET_DEFAULT;
+#endif
 	if (s->roam_rssi_dbm < -125) {
 		s->roam_rssi_dbm = -125;
 	} else if (s->roam_rssi_dbm > -60) {
@@ -9664,6 +9675,11 @@ static void clamp_settings(radio_settings_t *s)
 static __attribute__((noinline)) void settings_to_radio(const settings_t *st, radio_settings_t *s)
 {
 	radio_settings_default(s);
+#if CONFIG_P25_DISCOVERY
+	const uint8_t site = (uint8_t)(st->p25_presets & 0xFFu), roam = (uint8_t)(st->p25_presets >> 8);
+	s->p25_site_presets = site == 0 ? RADIO_P25_PRESET_DEFAULT : site <= RADIO_P25_PRESET_ALL + 1u ? site - 1u : RADIO_P25_PRESET_DEFAULT;
+	s->p25_roam_presets = roam == 0 ? RADIO_P25_PRESET_DEFAULT : roam <= RADIO_P25_PRESET_ALL + 1u ? roam - 1u : RADIO_P25_PRESET_DEFAULT;
+#endif
 	if (st->roam_stored == 1) {
 		s->roam_rssi_dbm = st->roam_rssi_dbm;
 		s->roam_hyst_db = st->roam_hyst_db;
@@ -9767,6 +9783,9 @@ static void radio_to_settings(const radio_settings_t *s, uint32_t now_ms)
 				   ((s->sfr_rx << SETTINGS_RPT_SFR_RX_SHIFT) & SETTINGS_RPT_SFR_RX) |
 				   ((s->sfr_cwid << SETTINGS_RPT_SFR_CWID_SHIFT) & SETTINGS_RPT_SFR_CWID));
 	st->roam_stored = 1;
+#if CONFIG_P25_DISCOVERY
+	st->p25_presets = (uint16_t)(s->p25_site_presets + 1u) | (uint16_t)((s->p25_roam_presets + 1u) << 8);
+#endif
 	settings_end(now_ms);
 }
 
@@ -9814,6 +9833,9 @@ void radio_sm_set_settings(radio_sm_t *sm, const radio_settings_t *s, uint32_t n
 {
 	use_settings(sm, s, now_ms);
 	tones_apply(&sm->set);	// a tone's key that is present holds against the change (codeplug-settings.md 5.2)
+#if CONFIG_P25_DISCOVERY
+	codeplug_keys_apply(radio_p25_rows, RADIO_P25_ROWS_N, &sm->set);	// a preset key holds against the change
+#endif
 	radio_to_settings(&sm->set, now_ms);
 }
 
@@ -11359,12 +11381,17 @@ static void discovery_leave(radio_sm_t *sm, uint32_t now)
 	changed(sm);
 }
 
-static bool discovery_sweep_begin(int32_t source, uint32_t end)
+static bool discovery_sweep_begin(const radio_sm_t *sm, int32_t source, uint32_t end, bool roam)
 {
-	if (source == RADIO_P25_DISCOVERY_NSW || (!source && !end))
+	const uint8_t allowed = roam ? sm->set.p25_roam_presets : sm->set.p25_site_presets;
+	if (source == RADIO_P25_DISCOVERY_NSW || (!source && !end)) {
+		if (!(allowed & RADIO_P25_PRESET_NSW)) return false;
 		return p25_discovery_begin_nsw(board.air);
-	if (source == RADIO_P25_DISCOVERY_VIC)
+	}
+	if (source == RADIO_P25_DISCOVERY_VIC) {
+		if (!(allowed & RADIO_P25_PRESET_VIC)) return false;
 		return p25_discovery_begin_vic(board.air);
+	}
 	if (source <= 0) return false;
 	uint32_t start = (uint32_t)source;
 	return start <= end && (end - start) % P25_DISCOVERY_STEP == 0 &&
@@ -11373,7 +11400,7 @@ static bool discovery_sweep_begin(int32_t source, uint32_t end)
 	       p25_discovery_begin(board.air, start, end);
 }
 
-static void discovery_enter(radio_sm_t *sm, int32_t start, uint32_t end, uint32_t now)
+static void discovery_enter(radio_sm_t *sm, int32_t start, uint32_t end, uint32_t now, bool roam)
 {
 	if (sm->discovery_held || sm->hotspot || BENCH_HELD(sm) || sm->power_off_req ||
 #if CONFIG_POCSAG
@@ -11382,7 +11409,7 @@ static void discovery_enter(radio_sm_t *sm, int32_t start, uint32_t end, uint32_
 #if CONFIG_SATELLITE_TLE
 	    sm->satellite_session || sm->satellite_pending ||
 #endif
-	    sm->view.scan || !discovery_sweep_begin(start, end)) {
+	    sm->view.scan || !discovery_sweep_begin(sm, start, end, roam)) {
 		if (!sm->discovery_held) { p25_discovery_fail(); changed(sm); }
 		return;
 	}
@@ -11442,7 +11469,7 @@ static void roam_restart_scan(radio_sm_t *sm, uint32_t now)
 {
 	discovery_stop_audio(sm, now);
 	p25_discovery_stop();
-	if (!discovery_sweep_begin(sm->roam_start, sm->roam_end) || !discovery_tune(sm, now))
+	if (!discovery_sweep_begin(sm, sm->roam_start, sm->roam_end, true) || !discovery_tune(sm, now))
 		p25_discovery_fail();
 	changed(sm);
 }
@@ -11994,7 +12021,7 @@ void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
 #if CONFIG_P25_DISCOVERY
 	if (req->type == RREQ_P25_ROAM) {
 		if (!sm->discovery_held) {
-			discovery_enter(sm, req->arg, req->arg2, now_ms);
+			discovery_enter(sm, req->arg, req->arg2, now_ms, true);
 			if (sm->discovery_held) {
 				sm->roam_start = req->arg;
 				sm->roam_end = req->arg2;
@@ -12012,7 +12039,7 @@ void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
 		return;
 	}
 	if (req->type == RREQ_P25_DISCOVERY) {
-		if (req->arg) discovery_enter(sm, req->arg, req->arg2, now_ms);
+		if (req->arg) discovery_enter(sm, req->arg, req->arg2, now_ms, false);
 		else if (sm->discovery_held) {
 			if (sm->ptt) {
 				discovery_stop_audio(sm, now_ms);

@@ -12,7 +12,7 @@ import { decode, encode, empty, remove, moveTo, movePlan, written, validate, new
 import { LIMITS, aprsForOlder, decodeGeneral } from "../codeplug/records.js";
 import { CpsSerial, TransportError, estimate, keepFor, identityDiffers, identityBytes, withIdentity, iddbRanges, idDbEnd } from "../codeplug/transport.js";
 import { FastError } from "../codeplug/fastlink.js";
-import { areaForWrite, KEYS, RECORD_KEYS, SIG_HZ_MAX, SIG_HZ_UNIT, SIG_MS_MAX, SIG_STEPS } from "../codeplug/kv.js";
+import { areaForWrite, KEYS, RECORD_KEYS, SIG_HZ_MAX, SIG_HZ_UNIT, SIG_MS_MAX, SIG_STEPS, P25_PRESET_NSW, P25_PRESET_VIC, P25_PRESET_DEFAULT } from "../codeplug/kv.js";
 import { clearUnused } from "../codeplug/unused.js";
 import { toSerial, CLICK_WAIT_MS } from "../flasher/netmode.js";
 import { convert as convertDb, readHeader as dbHeader } from "../codeplug/iddb.js";
@@ -33,7 +33,7 @@ import * as diag from "../diag.js";
 import { initReporting, reportedLine } from "../report.js";
 import { updateFor } from "../flasher/version.js";
 
-const TABS = ["radio", "channels", "zones", "contacts", "rxLists", "dtmfContacts", "aprs", "systems", "iddb", "pagerAliases", "problems"];
+const TABS = ["radio", "channels", "zones", "contacts", "rxLists", "dtmfContacts", "aprs", "systems", "p25t", "iddb", "pagerAliases", "problems"];
 const TABLE_MAX = { channels: LIMITS.channels, zones: LIMITS.zones, contacts: LIMITS.contacts, rxLists: LIMITS.rxLists, dtmfContacts: LIMITS.dtmfContacts, aprs: LIMITS.aprs };
 
 const S = {
@@ -190,6 +190,7 @@ function renderToolbar(errors) {
 function renderView(p) {
 	const tab = S.tab;
 	if (tab === "radio") return view.replaceChildren(radioTab());
+	if (tab === "p25t") return view.replaceChildren(p25tTab());
 	if (tab === "pagerAliases") return view.replaceChildren(pagerAliasesTab());
 	if (tab === "iddb") return view.replaceChildren(extensions.iddbTab(api()));
 	if (tab === "systems") return view.replaceChildren(systemsTab(api(), features()));
@@ -524,6 +525,33 @@ function pagerAliasesTab() {
 		h("div", { class: "table-wrap" }, h("table", { class: "data" },
 			h("thead", {}, h("tr", {}, ...["ric", "agency", "alias"].map((key) => h("th", {}, t("editor.pager." + key))), h("th", {}, ""))),
 			h("tbody", {}, ...tableRows))));
+}
+
+// --- P25T regional presets ---
+
+function p25tTab() {
+	const g = S.model.general;
+	const group = (key, title, prefix) => {
+		const value = g[key] ?? P25_PRESET_DEFAULT;
+		const nsw = h("input", { type: "checkbox", id: `p25t-${prefix}-nsw`, checked: (value & P25_PRESET_NSW) !== 0 });
+		const vic = h("input", { type: "checkbox", id: `p25t-${prefix}-vic`, checked: (value & P25_PRESET_VIC) !== 0 });
+		const update = () => change(t("editor.undo.edit"), () => (S.model.general = {
+			...S.model.general, [key]: (nsw.checked ? P25_PRESET_NSW : 0) | (vic.checked ? P25_PRESET_VIC : 0),
+		}));
+		nsw.addEventListener("change", update);
+		vic.addEventListener("change", update);
+		return h("fieldset", { class: "p25t-preset-group" },
+			h("legend", {}, t(title)),
+			h("label", { for: nsw.id }, nsw, " ", t("editor.p25t.nsw")),
+			h("label", { for: vic.id }, vic, " ", t("editor.p25t.vic")),
+			h("p", { class: "small muted" }, t("editor.p25t.manual_help")));
+	};
+	return h("div", {},
+		h("h3", {}, t("editor.p25t.title")),
+		h("p", { class: "small muted" }, t("editor.p25t.help")),
+		h("div", { class: "form-grid ed-radio-form" },
+			group("p25SitePresets", "editor.p25t.site_finder", "site"),
+			group("p25RoamPresets", "editor.p25t.roam", "roam")));
 }
 
 // --- Radio tab: the radio-wide settings ---

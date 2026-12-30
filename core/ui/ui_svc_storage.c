@@ -246,6 +246,12 @@ static __attribute__((noinline)) int32_t setting_get_radio(uint8_t id)
 		return id == UI_SET_ROAM_SURVEY ? rs.roam_survey : id == UI_SET_ROAM_BEACON_S ? rs.roam_beacon_s :
 			id == UI_SET_ROAM_BEACON_LEN ? rs.roam_beacon_len_s : rs.roam_probe;
 #endif
+#if CONFIG_P25_DISCOVERY
+	case UI_SET_P25_SITE_PRESETS:
+	case UI_SET_P25_ROAM_PRESETS:
+		radio_get_settings(&rs);
+		return id == UI_SET_P25_SITE_PRESETS ? rs.p25_site_presets : rs.p25_roam_presets;
+#endif
 	default:
 		return INT32_MIN;
 	}

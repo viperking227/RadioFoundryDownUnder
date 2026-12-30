@@ -756,12 +756,13 @@ static const contact_t contacts[] = {
 };
 uint32_t codeplug_dmr_id(void) { return own_dmr_id; }
 
-// The codeplug's settings area: the ARS server key (the gateway's is built out, CONFIG_DMR_IP_GATEWAY=0) and the
-// Settings > Sound tone keys, one-byte bools (kv_tone: -1 absent)
+// The codeplug's settings area: the ARS server key (the gateway's is built out, CONFIG_DMR_IP_GATEWAY=0), the
+// Settings > Sound tone keys, one-byte bools (kv_tone: -1 absent), and the P25 regional preset masks.
 static bool kv_ars_present;
 static uint8_t kv_serial;
 static uint32_t kv_ars;
 static int16_t kv_tone[CODEPLUG_KEY_TX_DENY_TONE - CODEPLUG_KEY_CALL_END_TONE + 1] = { -1, -1, -1, -1 };
+static int16_t kv_p25_preset[2] = { -1, -1 };
 static bool kv_held;	// a CPS session holds the flash, or another firmware's codeplug: no key can be written
 // Record keys (0x0100 up: systems, system entries, secrets, channel tags, Tier III's own), kept in key order
 #define KV_T3_MAX	24
@@ -814,6 +815,10 @@ static int16_t kv_sig_len[SIG_EV_COUNT] = { -1, -1, -1 };
 static uint8_t kv_sig[SIG_EV_COUNT][SIG_REC_LEN];
 static bool kv_is_sig(uint16_t key) { return key >= CODEPLUG_KEY_SIG_BEGIN && key <= CODEPLUG_KEY_SIG_IDLE; }
 static bool kv_is_tone(uint16_t key) { return key >= CODEPLUG_KEY_CALL_END_TONE && key <= CODEPLUG_KEY_TX_DENY_TONE; }
+static bool kv_is_p25(uint16_t key)
+{
+	return key >= CODEPLUG_KEY_P25_SITE_PRESETS && key <= CODEPLUG_KEY_P25_ROAM_PRESETS;
+}
 int codeplug_kv_get(uint16_t key, void *buf, uint16_t max)
 {
 	if (kv_is_sig(key)) {
@@ -836,6 +841,16 @@ int codeplug_kv_get(uint16_t key, void *buf, uint16_t max)
 		}
 		if (max > 0) {
 			*(uint8_t *)buf = (uint8_t)kv_tone[key - CODEPLUG_KEY_CALL_END_TONE];
+		}
+		return 1;
+	}
+	if (kv_is_p25(key)) {
+		int e = key - CODEPLUG_KEY_P25_SITE_PRESETS;
+		if (kv_p25_preset[e] < 0) {
+			return -1;
+		}
+		if (max > 0) {
+			*(uint8_t *)buf = (uint8_t)kv_p25_preset[e];
 		}
 		return 1;
 	}
@@ -880,7 +895,9 @@ static bool kv_set(uint16_t key, const uint8_t *v, uint16_t len)
 		kv_serial++;
 		return true;
 	}
-	if (kv_is_tone(key) && len == 1) {
+	if (kv_is_p25(key) && len == 1) {
+		kv_p25_preset[key - CODEPLUG_KEY_P25_SITE_PRESETS] = v[0];
+	} else if (kv_is_tone(key) && len == 1) {
 		kv_tone[key - CODEPLUG_KEY_CALL_END_TONE] = v[0];
 	} else if (key == CODEPLUG_KEY_ARS_SERVER && len == 4) {
 		kv_ars_present = true;
@@ -894,8 +911,19 @@ static bool kv_set(uint16_t key, const uint8_t *v, uint16_t len)
 uint8_t codeplug_kv_serial(void) { return kv_serial; }
 // The tag layer's writes (codeplug_tag.c): none in these tests but a channel's tag under cp_tags_follow
 bool codeplug_kv_set(uint16_t key, const void *value, uint16_t len) { return cp_tags_follow && kv_set(key, value, len); }
-bool codeplug_kv_remove(uint16_t key) { (void)key; return false; }
-// The walk: c->at the next single key to try, up to CODEPLUG_KEY_TX_DENY_TONE, then the Tier III keys in order
+bool codeplug_kv_remove(uint16_t key)
+{
+	if (!kv_is_p25(key)) {
+		return false;
+	}
+	int e = key - CODEPLUG_KEY_P25_SITE_PRESETS;
+	if (kv_p25_preset[e] >= 0) {
+		kv_p25_preset[e] = -1;
+		kv_serial++;
+	}
+	return true;
+}
+// The walk: c->at the next single key to try, through the P25 preset keys, then the Tier III keys in order
 void codeplug_kv_begin(codeplug_kv_cursor_t *c, uint16_t lo, uint16_t hi)
 {
 	c->lo = lo;
@@ -906,7 +934,7 @@ void codeplug_kv_begin(codeplug_kv_cursor_t *c, uint16_t lo, uint16_t hi)
 }
 int codeplug_kv_next(codeplug_kv_cursor_t *c, uint16_t *key, void *buf, uint16_t max)
 {
-	for (; !c->done && c->at <= c->hi && c->at <= CODEPLUG_KEY_SIG_IDLE; c->at++) {
+	for (; !c->done && c->at <= c->hi && c->at <= CODEPLUG_KEY_P25_ROAM_PRESETS; c->at++) {
 		int n = codeplug_kv_get(c->at, buf, max);
 		if (n >= 0) {
 			*key = c->at++;
@@ -18144,10 +18172,22 @@ static void test_detour(void)
 #endif
 
 #if CONFIG_P25_DISCOVERY
+static void write_p25_presets(uint8_t site_mask, uint8_t roam_mask)
+{
+	uint8_t values[] = { site_mask, roam_mask };
+	const codeplug_kv_op_t ops[] = {
+		{ CODEPLUG_KEY_P25_SITE_PRESETS, 1, &values[0] },
+		{ CODEPLUG_KEY_P25_ROAM_PRESETS, 1, &values[1] },
+	};
+	CHECK(codeplug_kv_write(ops, 2));
+	run(20);	// the radio task observes the KV serial and applies the keys through kv_load
+}
+
 static void test_discovery(void)
 {
 	setup_codeplug();
 	start();
+	CHECK(sm.set.p25_site_presets == RADIO_P25_PRESET_NSW && sm.set.p25_roam_presets == RADIO_P25_PRESET_NSW);
 	req(RREQ_ZONE_POS, 3);
 	CHECK(sm.dmr_running && hw_mode == RADIO_MODE_DMR);
 	uint32_t original = sm.view.ch.rx_hz;
@@ -18371,6 +18411,9 @@ static void test_discovery(void)
 	      hw.rx_hz == 423700000u && hw.tx_calls == txs);
 	req(RREQ_P25_DISCOVERY, 0);
 
+	// Both keys arrive through the codeplug's KV path, not through radio_sm_set_settings.
+	write_p25_presets(RADIO_P25_PRESET_ALL, RADIO_P25_PRESET_ALL);
+	CHECK(sm.set.p25_site_presets == RADIO_P25_PRESET_ALL && sm.set.p25_roam_presets == RADIO_P25_PRESET_ALL);
 	req(RREQ_P25_DISCOVERY, RADIO_P25_DISCOVERY_VIC);
 	p25_discovery_status(&st);
 	CHECK(st.held && st.scanning && st.total == 88 && hw.rx_hz == 165375000u);
@@ -18396,6 +18439,43 @@ static void test_discovery(void)
 	CHECK(st.total == 88 && st.scanning);
 	req(RREQ_P25_DISCOVERY, 0);
 
+	// The codeplug's masks filter both tools, including Manual-only. A preset request that is not offered is refused.
+	write_p25_presets(0, 0);
+	CHECK(sm.set.p25_site_presets == 0 && sm.set.p25_roam_presets == 0);
+	settings_t stored;
+	settings_read(&stored);
+	CHECK(stored.p25_presets == 0x0101u);	// each zero mask is stored as mask + 1
+	r.arg = RADIO_P25_DISCOVERY_NSW; r.arg2 = 0;
+	r.type = RREQ_P25_DISCOVERY;
+	radio_sm_request(&sm, &r, now);
+	CHECK(!sm.discovery_held);
+	r.type = RREQ_P25_ROAM;
+	radio_sm_request(&sm, &r, now);
+	CHECK(!sm.view.p25_roaming);
+	r.arg = 419725000; r.arg2 = 419725000;
+	r.type = RREQ_P25_DISCOVERY;
+	radio_sm_request(&sm, &r, now);
+	CHECK(sm.discovery_held);	// Manual range is never filtered
+	req(RREQ_P25_DISCOVERY, 0);
+	r.type = RREQ_P25_ROAM;
+	radio_sm_request(&sm, &r, now);
+	CHECK(sm.view.p25_roaming);
+	req(RREQ_P25_DISCOVERY, 0);
+
+	write_p25_presets(RADIO_P25_PRESET_VIC, RADIO_P25_PRESET_ALL);
+	CHECK(sm.set.p25_site_presets == RADIO_P25_PRESET_VIC && sm.set.p25_roam_presets == RADIO_P25_PRESET_ALL);
+	r.type = RREQ_P25_DISCOVERY; r.arg = RADIO_P25_DISCOVERY_NSW; r.arg2 = 0;
+	radio_sm_request(&sm, &r, now);
+	CHECK(!sm.discovery_held);
+	r.arg = RADIO_P25_DISCOVERY_VIC;
+	radio_sm_request(&sm, &r, now);
+	CHECK(sm.discovery_held && hw.rx_hz == 165375000u);
+	req(RREQ_P25_DISCOVERY, 0);
+
+	// Leave no codeplug keys behind for the later factory-reset test.
+	CHECK(codeplug_kv_remove(CODEPLUG_KEY_P25_SITE_PRESETS));
+	CHECK(codeplug_kv_remove(CODEPLUG_KEY_P25_ROAM_PRESETS));
+	run(20);
 }
 #endif
 

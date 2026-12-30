@@ -22,6 +22,18 @@ static const codeplug_key_row_t radio_keys[] = {
 #define RADIO_KEYS_N	((uint8_t)(sizeof(radio_keys) / sizeof(radio_keys[0])))
 _Static_assert(sizeof(radio_keys) / sizeof(radio_keys[0]) <= CODEPLUG_KEYS_MAX, "codeplug_keys_store's batch");
 
+#if CONFIG_P25_DISCOVERY
+// The regional presets offered by the two P25 discovery tools. Their own copies live in radio_settings_t and are
+// saved in settings_t.p25_presets; an absent or invalid key leaves the current setting unchanged.
+static const codeplug_key_row_t radio_p25_rows[] = {
+	CODEPLUG_KEY_ROW(CODEPLUG_KEY_P25_SITE_PRESETS, CODEPLUG_T_UINT, CONFIG_P25_DISCOVERY, radio_settings_t,
+			 p25_site_presets, 0, RADIO_P25_PRESET_ALL),
+	CODEPLUG_KEY_ROW(CODEPLUG_KEY_P25_ROAM_PRESETS, CODEPLUG_T_UINT, CONFIG_P25_DISCOVERY, radio_settings_t,
+			 p25_roam_presets, 0, RADIO_P25_PRESET_ALL),
+};
+#define RADIO_P25_ROWS_N	((uint8_t)(sizeof(radio_p25_rows) / sizeof(radio_p25_rows[0])))
+#endif
+
 // The tones Settings > Sound turns off, one bool key each (absent: the radio's own copy). The radio's own copy is
 // radio_settings_t.tones_off, bit n set when row n's tone is off; its owner unpacks it into this struct for the table
 // and packs it back (radio_tones_unpack, radio_tones_pack). Every build with tones has them: each is a beep the radio

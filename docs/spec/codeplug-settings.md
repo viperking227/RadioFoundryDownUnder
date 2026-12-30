@@ -104,6 +104,8 @@ continuation keeps the reserved bytes and the header length as it found them.
 | 0x0008 | End tone | record | The same for a transmission's end | `sig_dmr[1]`, `sig_fm[1]`, `sig_hz[1]`, `sig_ms[1]` | `CONFIG_SIG_TONES` |
 | 0x0009 | Idle tone | record | The same for a reception's end (no on-air output) | `sig_dmr[2]`, `sig_fm[2]`, `sig_hz[2]`, `sig_ms[2]` | `CONFIG_SIG_TONES` |
 | 0x000A | Reserved | — | Do not reuse | — | — |
+| 0x000B | P25 Site Finder presets | uint | Bits 0–1, values 0–3: bit 0 NSW (137 frequencies), bit 1 VIC (88 frequencies); 0 is Manual range only ([p25-discovery.md](p25-discovery.md) 1) | `settings_t.p25_presets` low byte + 1 | P25 discovery in the build (`CONFIG_P25_DISCOVERY`) |
+| 0x000C | P25T Roam presets | uint | The same bits and values 0–3 for P25T Roam; Manual range remains available | `settings_t.p25_presets` high byte + 1 | P25 discovery in the build (`CONFIG_P25_DISCOVERY`) |
 | 0x0100 | Systems | record list | 0x0100-0x01FF: system n's record ([channel-modes.md](channel-modes.md) 7.1) | none (codeplug data) | the system's type built |
 | 0x0200 | System entries | record list | 0x0200-0x02FF: a system's sites, channels and plan rows ([channel-modes.md](channel-modes.md) 7.2) | none | the system's type built |
 | 0x0300 | System secrets | record list | 0x0300-0x03FF: system n's own secret ([channel-modes.md](channel-modes.md) 7.4) | none | the system's type built |

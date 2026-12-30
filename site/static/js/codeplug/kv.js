@@ -16,6 +16,12 @@ const MAGIC = [0x52, 0x46, 0x4B, 0x56];	// "RFKV"
 // The highest DMR ID a key may hold (CODEPLUG_DMR_ID_MAX); above it the key reads as absent
 export const ID_MAX = 16776415;
 
+// Regional P25 discovery preset masks (RADIO_P25_PRESET_*). Manual range is not in the mask.
+export const P25_PRESET_NSW = 0x01;
+export const P25_PRESET_VIC = 0x02;
+export const P25_PRESET_ALL = P25_PRESET_NSW | P25_PRESET_VIC;
+export const P25_PRESET_DEFAULT = P25_PRESET_NSW;
+
 // The scalar keys the editor knows (3), one row each: the codeplug model's field, the key, its type (3.1: uint, int,
 // bool, enum or id), the bytes a writer stores and the setting's range. A key's meaning never changes. A new key is
 // a row here, a row in the spec's table and a field on the Radio tab; decoding, encoding and validation follow the row
@@ -26,6 +32,8 @@ export const KEYS = [
 	{ name: "totWarnTone", key: 0x0004, type: "bool", size: 1, min: 0, max: 1 },
 	{ name: "batteryTone", key: 0x0005, type: "bool", size: 1, min: 0, max: 1 },
 	{ name: "txDenyTone", key: 0x0006, type: "bool", size: 1, min: 0, max: 1 },
+	{ name: "p25SitePresets", key: 0x000B, type: "uint", size: 1, min: 0, max: P25_PRESET_ALL },
+	{ name: "p25RoamPresets", key: 0x000C, type: "uint", size: 1, min: 0, max: P25_PRESET_ALL },
 ];
 export const KEY = Object.fromEntries(KEYS.map((k) => [k.name, k.key]));
 

@@ -7125,6 +7125,36 @@ static bool disc_listen_requested;
 typedef enum { DISC_SOURCE_NSW, DISC_SOURCE_VIC, DISC_SOURCE_MANUAL, DISC_SOURCE_COUNT } disc_source_t;
 static disc_source_t disc_source = DISC_SOURCE_NSW;
 
+static uint8_t discovery_source_mask(bool roam)
+{
+	int32_t mask = ui_svc_setting_get(roam ? UI_SET_P25_ROAM_PRESETS : UI_SET_P25_SITE_PRESETS);
+	return mask >= 0 && (uint32_t)mask <= RADIO_P25_PRESET_ALL ? (uint8_t)mask : RADIO_P25_PRESET_DEFAULT;
+}
+
+static bool discovery_source_enabled(disc_source_t source, uint8_t mask)
+{
+	return source == DISC_SOURCE_MANUAL || (mask & (1u << source)) != 0;
+}
+
+static void discovery_source_normalize(disc_source_t *source, bool roam)
+{
+	uint8_t mask = discovery_source_mask(roam);
+	if (discovery_source_enabled(*source, mask)) return;
+	*source = mask & RADIO_P25_PRESET_NSW ? DISC_SOURCE_NSW :
+		  mask & RADIO_P25_PRESET_VIC ? DISC_SOURCE_VIC : DISC_SOURCE_MANUAL;
+}
+
+static disc_source_t discovery_source_next(disc_source_t source, bool roam)
+{
+	uint8_t mask = discovery_source_mask(roam);
+	discovery_source_normalize(&source, roam);
+	for (unsigned n = 0; n < DISC_SOURCE_COUNT; ++n) {
+		source = source == DISC_SOURCE_MANUAL ? DISC_SOURCE_NSW : (disc_source_t)((source + 1) % DISC_SOURCE_COUNT);
+		if (discovery_source_enabled(source, mask)) return source;
+	}
+	return DISC_SOURCE_MANUAL;
+}
+
 static const char *discovery_source_label(disc_source_t source)
 {
 	if (source == DISC_SOURCE_NSW) return TR(ROAM_SOURCE_NSW, "NSW Preset");
@@ -7175,6 +7205,7 @@ static void p25_roam_item(uint16_t i, ui_item_t *it)
 		TRN(P25_HOLD_LABEL, "HOLD"), TRN(CHAN_LABEL_RX_GROUP_LIST, "RX group list"),
 	};
 	const radio_view_t *v = ui_view();
+	discovery_source_normalize(&roam_source, true);
 	p25_discovery_status_t st;
 	radio_discovery_status(&st);
 	sbuf_t b;
@@ -7297,6 +7328,7 @@ static void roam_list_item(uint16_t i, ui_item_t *it)
 static void p25_roam_select(uint16_t i, bool hold)
 {
 	(void)hold;
+	discovery_source_normalize(&roam_source, true);
 	if (i == ROAM_RUN) {
 		if (ui_view()->p25_roaming) radio_req_discovery(0, 0);
 		else if (!receiver_in_use()) {
@@ -7313,7 +7345,7 @@ static void p25_roam_select(uint16_t i, bool hold)
 	} else if (i == ROAM_HOLD) {
 		ui_p25_hold_toggle();
 	} else if (i == ROAM_SOURCE && !ui_view()->p25_roaming) {
-		roam_source = (roam_source + 1) % DISC_SOURCE_COUNT;
+		roam_source = discovery_source_next(roam_source, true);
 	} else if (i == ROAM_NEIGHBORS || i == ROAM_HISTORY) {
 		ui_push(i == ROAM_HISTORY ? SCR_P25_ROAM_HISTORY : SCR_P25_ROAM_NEIGHBORS, 0);
 	} else if (roam_source == DISC_SOURCE_MANUAL && !ui_view()->p25_roaming && (i == ROAM_START || i == ROAM_END)) {
@@ -7348,6 +7380,7 @@ static uint32_t disc_channel_hz(unsigned site, uint16_t ch)
 }
 static void disc_item(uint16_t i, ui_item_t *it)
 {
+	discovery_source_normalize(&disc_source, false);
 	p25_discovery_status_t st;
 	radio_discovery_status(&st);
 	sbuf_t b, l;
@@ -7480,6 +7513,7 @@ static void disc_item(uint16_t i, ui_item_t *it)
 static void disc_select(uint16_t i, bool hold)
 {
 	(void)hold;
+	discovery_source_normalize(&disc_source, false);
 	p25_discovery_status_t st;
 	radio_discovery_status(&st);
 	if (disc_site >= 0) {
@@ -7500,7 +7534,7 @@ static void disc_select(uint16_t i, bool hold)
 		else if (!receiver_in_use())
 			radio_req_discovery(discovery_source_start(disc_source, disc_start), disc_end);
 	} else if (!st.held && i == DISC_SOURCE) {
-		disc_source = (disc_source + 1) % DISC_SOURCE_COUNT;
+		disc_source = discovery_source_next(disc_source, false);
 	} else if (!st.held && disc_source == DISC_SOURCE_MANUAL && (i == DISC_START || i == DISC_END)) {
 		disc_edit = (uint8_t)(i + 1u); disc_digits_len = 0; disc_digits[0] = 0;
 	} else if (i >= DISC_ROWS) { disc_site = i - DISC_ROWS; ui_frame()->focus = ui_frame()->top = 0; }
